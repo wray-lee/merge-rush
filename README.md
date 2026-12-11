@@ -99,9 +99,11 @@ Covers core rules (patterns, scoring, stability, reset and scheduling), determin
 
 ## Status
 
-Solo and co-op booth play, including split leaderboards and alternating attract demos.
+Solo and co-op booth play, split leaderboards, alternating attract demos, and tests for balance and readability.
 
-Prototype built with an AI coding agent, Claude Code.
+## How it was built
+
+Built with **JetBrains Junie** (Junie CLI, headless). Claude Code built the first prototype. After that, Claude Code wrote a task brief for each milestone and reviewed the result, and Junie made every code change. Junie's commits carry a `Co-authored-by: Junie` trailer, and the briefs are in [`docs/junie-tasks/`](docs/junie-tasks/). The full story is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## License
 
