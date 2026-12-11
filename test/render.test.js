@@ -5,24 +5,26 @@ import { PHASES } from '../src/core/schedule.js';
 import { draw, tokenRect, laneRect, fieldToScreenY, attractZoneRect, popup, clearTransientFx, COOP_FIELD_TOP, LH } from '../src/render.js';
 
 function recordingContext() {
-  const texts = [], strokes = [], strokeRects = [], fillRects = [];
+  const texts = [], strokes = [], strokePaths = [], strokeRects = [], fillRects = [];
   const clips = [], stack = [];
-  let clip = null, path = [];
+  let clip = null, path = [], dash = [];
   const ctx = new Proxy({
     canvas: { width: 1280, height: 720 },
-    save() { stack.push(clip); },
-    restore() { clip = stack.pop(); },
+    save() { stack.push({ clip, dash }); },
+    restore() { ({ clip, dash } = stack.pop()); },
     beginPath() { path = []; },
     rect(x, y, w, h) { path.push({ x, y, w, h }); },
+    roundRect(x, y, w, h, radius) { path.push({ x, y, w, h, radius }); },
+    setLineDash(value) { dash = value.slice(); },
     clip() { clip = path.slice(); clips.push(clip); },
     fillText(value, x, y) { texts.push({ value, x, y, color: this.fillStyle, font: this.font, clip }); },
-    stroke() { strokes.push(this.strokeStyle); },
+    stroke() { strokes.push(this.strokeStyle); strokePaths.push({ path: path.slice(), dash: dash.slice(), width: this.lineWidth }); },
     strokeRect(x, y, w, h) { strokeRects.push({ x, y, w, h, color: this.strokeStyle }); },
     fillRect(x, y, w, h) { fillRects.push({ x, y, w, h, color: this.fillStyle }); },
   }, {
     get(target, prop) { return prop in target ? target[prop] : () => {}; },
   });
-  return { ctx, texts, strokes, strokeRects, fillRects, clips };
+  return { ctx, texts, strokes, strokePaths, strokeRects, fillRects, clips };
 }
 
 test('cleared lines are rendered green with a fixed label', () => {
@@ -142,6 +144,25 @@ test('co-op shows both players and their cursors from the start', () => {
   assert.ok(strokes.includes('#6ec1ff'));
   assert.ok(strokes.includes('#7df0c8'));
   assert.ok(texts.some((t) => t.value === '2P CO-OP'));
+});
+
+test('co-op cursor outlines and labels identify each player without colour', () => {
+  const game = createGame(12, { mode: 'coop' });
+  startRun(game); game.state = 'play'; update(game, 16); game.pausedFirst = false;
+  game.lines.forEach((line) => { line.y = 300; });
+  const recorded = recordingContext();
+  draw(recorded.ctx, game, { autopilot: false }, 0);
+  for (const [player, cursor] of game.cursors.entries()) {
+    const line = game.lines.find((candidate) => candidate.id === cursor.lineId);
+    const r = line.tokens[cursor.idx]._rect;
+    const outline = recorded.strokePaths.find((stroke) => stroke.width === 4 && stroke.path.length === 1 &&
+      stroke.path[0].x === r.x - 5 && stroke.path[0].y === r.y - 5 &&
+      stroke.path[0].w === r.w + 10 && stroke.path[0].h === r.h + 10 && stroke.path[0].radius === 12);
+    assert.ok(outline, `P${player + 1} cursor outline`);
+    assert.deepEqual(outline.dash, player === 0 ? [] : [8, 4], `P${player + 1} stroke pattern`);
+    assert.ok(recorded.texts.some((t) => t.value === `P${player + 1}` && t.x === r.x + 20 && t.y === r.y - 6),
+      `P${player + 1} cursor label`);
+  }
 });
 
 test('play tokens and text meet minimum booth sizes in solo and co-op', () => {
