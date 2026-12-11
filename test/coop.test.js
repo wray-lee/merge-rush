@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as core from '../src/core/game.js';
 import { createBot } from '../src/core/bot.js';
-import { SHIP_Y } from '../src/core/schedule.js';
+import { PHASES, SHIP_Y } from '../src/core/schedule.js';
 
 function coop(seed = 42) {
   const game = core.createGame(seed);
@@ -21,6 +21,21 @@ function findTangled(game) {
   }
   assert.fail('no tangled line spawned');
 }
+
+test('co-op spawn intervals are longer without changing solo intervals', () => {
+  for (const phase of PHASES) {
+    for (const mode of ['solo', 'coop']) {
+      const game = core.createGame(42);
+      core.startRun(game, { mode, demo: true });
+      game.runMs = phase.start * 1000;
+      game.nextTangled = Infinity;
+      core.update(game, 1, { speedScale: 0 });
+      const interval = phase.spawnInterval * (mode === 'coop' ? 1.4 : 1);
+      assert.equal(game.nextSpawn[0], game.runMs + interval, `${phase.name}, ${mode}`);
+      if (mode === 'coop') assert.equal(game.nextSpawn[1], game.runMs + interval, phase.name);
+    }
+  }
+});
 
 test('mode selection supports countdown, reset, demo, and switching back to solo', () => {
   const game = core.createGame(5);

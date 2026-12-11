@@ -24,6 +24,7 @@ export const COOP_LINE_HEIGHT = 180;
 export const COOP_LINE_GAP = 40;
 const SPAWN_Y = -90;
 const COOP_SPAWN_DISTANCE = COOP_LINE_HEIGHT + COOP_LINE_GAP;
+const COOP_SPAWN_INTERVAL_MULTIPLIER = 1.4;
 
 export function createGame(seed = 0, opts = {}) {
   return {
@@ -376,7 +377,7 @@ export function update(game, dtMs, { speedScale = 1, autopilot = false, bot = nu
       for (let lane = 0; lane < lanes; lane++) {
         if (game.runMs >= game.nextSpawn[lane] && (!coop || coopSpawnClear(game, lane))) {
           spawnLine(game, lane, phase);
-          game.nextSpawn[lane] = game.runMs + phase.spawnInterval;
+          game.nextSpawn[lane] = game.runMs + (coop ? phase.spawnInterval * COOP_SPAWN_INTERVAL_MULTIPLIER : phase.spawnInterval);
         }
       }
       const paused = game.pausedFirst && game.lines.length >= 1;
