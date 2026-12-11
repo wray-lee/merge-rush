@@ -72,6 +72,12 @@ export function startRun(game, { demo = false } = {}) {
   return game;
 }
 
+export function startHumanOnInput(game) {
+  if (game.state !== 'attract' && !game.demo) return false;
+  startRun(game);
+  return true;
+}
+
 export function abortRun(game) {
   Object.assign(game, resetRun(game));
   return game;

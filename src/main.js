@@ -2,7 +2,7 @@
 // States: attract -> countdown -> play -> finished|crash -> tagpick -> leaderboard -> attract
 // ?seed=N deterministic runs Ʈleaderboard Ʈsoak modes for booth/mirror/soak test.
 import {
-  createGame, update, startRun, abortRun, resetRun, selectToken, directLetter,
+  createGame, update, startRun, startHumanOnInput, abortRun, resetRun, selectToken, directLetter,
   moveCursor, stats, panicSkip, COUNTDOWN_MS,
 } from './core/game.js';
 import { addEntry, dailyTop, dayStamp, PRESET_TAGS } from './core/leaderboard.js';
@@ -47,19 +47,18 @@ resize();
 function onAnyInput() {
   touchIdle();
   unlockAudio();
-  if (ui.confirmReset) return;
-  if (isSoak) return;
-  if (game.state === 'attract' && game.demo) { startHuman(); return; }
-  if (game.state === 'attract') { startHuman(); }
+  if (ui.confirmReset || isSoak) return false;
+  return startHuman();
 }
 
 function startHuman() {
-  if (game.state === 'play') return;
+  if (!startHumanOnInput(game)) return false;
   ui.saved = false; ui.savedIdx = -1; ui.isNewBest = false; ui.tagIndex = 0;
-  game = resetRun(game);
-  startRun(game, { demo: false });
+  savedThisRun = false;
   ui.autopilot = false;
+  clearTransientFx();
   sfx.ui();
+  return true;
 }
 
 function finishRunIfNeeded() {
@@ -151,6 +150,7 @@ function escStep() {
 
 // ---- audio toggle + fullscreen
 btnMute.addEventListener('click', () => {
+  if (game.demo) onAnyInput();
   unlockAudio();
   ui.muted = !ui.muted; setMuted(ui.muted);
   btnMute.textContent = ui.muted ? 'Sound: Off' : 'Sound: On';
@@ -158,6 +158,7 @@ btnMute.addEventListener('click', () => {
   if (!ui.muted) sfx.ui();
 });
 btnFs.addEventListener('click', () => {
+  if (game.demo) onAnyInput();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen?.().catch(() => {});
 });
@@ -171,6 +172,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = toLogical(canvas, e.clientX, e.clientY);
   if (ui.confirmReset) { confirmReset(p); return; }
   if (isSoak) return;
+  if (onAnyInput()) return;
   if (game.state === 'tagpick') {
     const ti = hitTag(p.x, p.y);
     if (ti >= 0) { ui.tagIndex = ti; saveScore(false); popup(p.x, p.y - 30, PRESET_TAGS[ti] + ' SAVED', '#6ec1ff'); }
@@ -183,7 +185,6 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (game.state === 'finished' || game.state === 'leaderboard') { panicSkip(game); return; }
-  if (game.state === 'attract') { startHuman(); }
 });
 canvas.addEventListener('pointerup', (e) => { e.preventDefault(); });
 
@@ -198,6 +199,7 @@ let escHeld = false;
 addEventListener('keydown', (e) => {
   unlockAudio(); touchIdle();
   const k = e.key;
+  if (game.demo && onAnyInput()) { e.preventDefault(); return; }
   if (k === 'Escape') { escHeld = true; if (ui.confirmReset) ui.confirmReset = false; return; }
   if (k === 'm' || k === 'M') { btnMute.click(); return; }
   if (ui.confirmReset) {
@@ -205,7 +207,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (isSoak) return;
-  if (game.state === 'attract') { startHuman(); return; }
+  if (onAnyInput()) return;
   if (game.state === 'play' && !game.demo) {
     if (k === 'ArrowLeft' || k === 'a' || k === 'A') { moveCursor(game, -1, 0); e.preventDefault(); }
     else if (k === 'ArrowRight' || k === 'd' || k === 'D') { moveCursor(game, 1, 0); e.preventDefault(); }
@@ -247,12 +249,15 @@ function pollGamepad(dtMs) {
     const dpadL = btn(14), dpadR = btn(15), dpadU = btn(12), dpadD = btn(13);
     const aBtn = btn(0), bBtn = btn(1);
     const ax = gp.axes[0] ?? 0, ay = gp.axes[1] ?? 0;
+    const buttons = Array.from(gp.buttons, (b) => b.pressed);
     const now2 = performance.now();
     const edge = (name, v) => v && !prev[name];
     padPrev._acc = padPrev._acc; // (repeat handled below via edge + hold timer)
     if (isSoak) { padPrev.set(id, { dpadL, dpadR, dpadU, dpadD, aBtn, bBtn }); continue; }
-    if (edge('any', dpadL || dpadR || dpadU || dpadD || aBtn || bBtn)) { touchIdle(); unlockAudio(); }
-    if (game.state === 'attract' && (dpadL || dpadR || dpadU || dpadD || aBtn)) { startHuman(); }
+    const input = buttons.some((pressed, i) => pressed && !prev.buttons?.[i]) ||
+      edge('axL', ax < -0.6) || edge('axR', ax > 0.6) || edge('axU', ay < -0.6) || edge('axD', ay > 0.6);
+    const started = input && onAnyInput();
+    if (started) { /* input starts a run instead of acting in it */ }
     else if (game.state === 'play' && !game.demo) {
       if (edge('L', dpadL) || (ax < -0.6 && !prev.axL && (padPrev._lastDir ?? 0) < now2 - 150)) { moveCursor(game, -1, 0); padPrev._lastDir = now2; }
       if (edge('R', dpadR) || (ax > 0.6 && !prev.axR && (padPrev._lastDir ?? 0) < now2 - 150)) { moveCursor(game, 1, 0); padPrev._lastDir = now2; }
@@ -267,7 +272,7 @@ function pollGamepad(dtMs) {
     } else if (game.state === 'finished' || game.state === 'leaderboard') {
       if (edge('A', aBtn)) panicSkip(game);
     }
-    padPrev.set(id, { L: dpadL, R: dpadR, U: dpadU, D: dpadD, A: aBtn, B: bBtn, axL: ax < -0.6, axR: ax > 0.6, axU: ay < -0.6, axD: ay > 0.6 });
+    padPrev.set(id, { buttons, L: dpadL, R: dpadR, U: dpadU, D: dpadD, A: aBtn, B: bBtn, axL: ax < -0.6, axR: ax > 0.6, axU: ay < -0.6, axD: ay > 0.6 });
     void prev;
   }
 }

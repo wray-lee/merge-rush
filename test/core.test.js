@@ -10,6 +10,7 @@ import {
 import {
   createGame, resetRun, startRun, update, selectToken, directLetter, stats,
 } from '../src/core/game.js';
+import * as gameCore from '../src/core/game.js';
 import { addEntry, parseBoard, dailyTop, PRESET_TAGS } from '../src/core/leaderboard.js';
 
 function blankState() {
@@ -144,6 +145,32 @@ test('resetRun is idempotent and identical for a given seed', () => {
     return { state: g.state, score: s.score, fixes: s.fixes, shipped: s.shipped };
   };
   assert.deepEqual(run(555), run(555));
+});
+
+test('input starts a fresh human run from attract or any demo state', () => {
+  for (const state of ['attract', 'countdown', 'play', 'finished', 'leaderboard']) {
+    const g = createGame(31337);
+    startRun(g, { demo: true });
+    g.state = state;
+    g.score = 1234; g.runMs = 5000; g.streak = 4;
+    g.lines.push({ id: 99 });
+    assert.equal(gameCore.startHumanOnInput(g), true, state);
+    assert.equal(g.state, 'countdown');
+    assert.equal(g.demo, false);
+    assert.equal(g.score, 0);
+    assert.equal(g.runMs, 0);
+    assert.equal(g.streak, 0);
+    assert.deepEqual(g.lines, []);
+    assert.equal(g.seed, 31337);
+  }
+  const g = createGame(1);
+  assert.equal(gameCore.startHumanOnInput(g), true);
+  assert.equal(g.state, 'countdown');
+  g.score = 100;
+  assert.equal(gameCore.startHumanOnInput(g), false);
+  g.state = 'play';
+  assert.equal(gameCore.startHumanOnInput(g), false);
+  assert.equal(g.score, 100);
 });
 
 test('spawn schedule matches the phases', () => {
