@@ -14,7 +14,7 @@ export const CRASH_MS = 2500;
 export const FINISHED_MS = 6000;
 export const TAGPICK_MS = 12000;
 export const LEADERBOARD_MS = 15000;
-export const MAX_LINES = 12; // pooled-object cap: further spawns are skipped
+export const MAX_LINES = 12; // pooled-object cap
 
 export function createGame(seed = 0, opts = {}) {
   return {
@@ -99,7 +99,11 @@ function remainingGlitches(line) {
 }
 
 function spawnLine(game, lane, phase) {
-  if (game.lines.length >= MAX_LINES) return;
+  if (game.lines.length >= MAX_LINES) {
+    const oldestCleared = game.lines.findIndex((line) => line.cleared);
+    if (oldestCleared < 0) return;
+    game.lines.splice(oldestCleared, 1);
+  }
   const first = !game.firstSpawned;
   const length = first ? 5 : phase.lenMin + rint(game.rng, phase.lenMax - phase.lenMin + 1);
   const built = makeLine(game.rng, {

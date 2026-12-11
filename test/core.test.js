@@ -307,6 +307,34 @@ test('kept fixed lines are bounded by the line cap', () => {
   }
   assert.equal(max, MAX_LINES);
   assert.ok(g.lines.every((line) => line.cleared));
+  assert.ok(g.nextLineId > MAX_LINES + 1, 'new lines continue spawning at the cap');
+  assert.ok(g.lines[0].id > 1, 'the oldest cleared lines are removed');
+});
+
+test('a full line cap evicts only the oldest cleared line', () => {
+  const g = createGame(89);
+  startRun(g, { demo: true });
+  for (let i = 0; i < MAX_LINES; i++) {
+    g.nextSpawn[0] = 0;
+    update(g, 1, { speedScale: 0 });
+  }
+  const original = [...g.lines];
+  assert.equal(original.length, MAX_LINES);
+  g.nextSpawn[0] = 0;
+  update(g, 1, { speedScale: 0 });
+  assert.deepEqual(g.lines, original);
+  assert.equal(g.nextLineId, MAX_LINES + 1);
+
+  const older = original[2], newer = original[4];
+  selectToken(g, newer.id, newer.glitchIdx[0]);
+  selectToken(g, older.id, older.glitchIdx[0]);
+  g.nextSpawn[0] = 0;
+  update(g, 1, { speedScale: 0 });
+  assert.equal(g.lines.length, MAX_LINES);
+  assert.ok(!g.lines.includes(older));
+  assert.ok(g.lines.includes(newer));
+  assert.ok(original.filter((line) => line !== older).every((line) => g.lines.includes(line)));
+  assert.equal(g.lines.at(-1).id, MAX_LINES + 1);
 });
 
 test('full state machine reaches leaderboard then attract', () => {
