@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, startRun, update, selectToken } from '../src/core/game.js';
+import { createGame, startRun, update, selectToken, COOP_LINE_HEIGHT, COOP_LINE_GAP } from '../src/core/game.js';
 import { PHASES } from '../src/core/schedule.js';
-import { draw, tokenRect, laneRect, fieldToScreenY, attractZoneRect } from '../src/render.js';
+import { draw, tokenRect, laneRect, fieldToScreenY, attractZoneRect, popup, clearTransientFx, COOP_FIELD_TOP } from '../src/render.js';
 
 function recordingContext() {
   const texts = [], strokes = [], strokeRects = [], fillRects = [];
@@ -52,6 +52,59 @@ test('demo banner does not overlap the combo and streak HUD', () => {
   draw(human.ctx, game, { muted: false, autopilot: false }, 16);
   assert.ok(human.texts.some((t) => t.value === 'x5 COMBO'));
   assert.ok(human.texts.some((t) => t.value === 'STREAK 20'));
+});
+
+test('play popups stay below the HUD and co-op headers throughout their lifetime', () => {
+  try {
+    for (const mode of ['solo', 'coop']) {
+      clearTransientFx();
+      const game = createGame(1, { mode });
+      startRun(game);
+      game.state = 'play';
+      popup(640, 120, '+100');
+      popup(640, 140, 'REFACTOR +500', '#ffd94d', true);
+      const top = mode === 'coop' ? COOP_FIELD_TOP : 92;
+      for (const dt of [0, 300, 300, 200]) {
+        const { ctx, texts } = recordingContext();
+        draw(ctx, game, {}, dt);
+        const score = texts.find((t) => t.value === '+100');
+        const golden = texts.find((t) => t.value === 'REFACTOR +500');
+        assert.ok(score && score.y - 12 >= top, `${mode}: score at ${score?.y}`);
+        assert.ok(golden && golden.y - 20 >= top, `${mode}: golden at ${golden?.y}`);
+        assert.ok(score.clip.every((r) => r.y >= top));
+        assert.ok(golden.clip.every((r) => r.y >= top));
+      }
+      const expired = recordingContext();
+      draw(expired.ctx, game, {}, 100);
+      assert.ok(!expired.texts.some((t) => t.value === '+100'));
+      assert.ok(expired.texts.some((t) => t.value === 'REFACTOR +500'));
+      const finished = recordingContext();
+      draw(finished.ctx, game, {}, 500);
+      assert.ok(!finished.texts.some((t) => t.value === 'REFACTOR +500'));
+    }
+  } finally {
+    clearTransientFx();
+  }
+});
+
+test('popups away from the HUD retain their movement, including outside play', () => {
+  try {
+    const game = createGame(1);
+    startRun(game);
+    game.state = 'play';
+    popup(640, 300, '+100');
+    let recorded = recordingContext();
+    draw(recorded.ctx, game, {}, 100);
+    assert.equal(recorded.texts.find((t) => t.value === '+100').y, 295.5);
+    clearTransientFx();
+    game.state = 'attract';
+    popup(640, 80, 'NOTICE');
+    recorded = recordingContext();
+    draw(recorded.ctx, game, {}, 100);
+    assert.equal(recorded.texts.find((t) => t.value === 'NOTICE').y, 75.5);
+  } finally {
+    clearTransientFx();
+  }
 });
 
 test('leaderboard columns separate rank and tag headers in both views', () => {
@@ -114,12 +167,16 @@ test('co-op status labels stay within their own line areas', () => {
   const game = createGame(21, { mode: 'coop' });
   startRun(game);
   game.state = 'play';
-  game.runMs = 24000;
   update(game, 1, { speedScale: 0 });
   game.pausedFirst = false;
+  game.lines.forEach((line) => { line.y = 300; });
+  game.nextSpawn = [Infinity, Infinity];
+  game.runMs = 24000;
+  update(game, 1, { speedScale: 0 });
   const line = game.lines.find((l) => !l.tangled && l.lane === 1);
   const tangled = game.lines.find((l) => l.tangled);
-  line.y = 100; tangled.y = 300; line.cleared = true;
+  game.lines.filter((l) => !l.tangled).forEach((l) => { l.y = 100; });
+  tangled.y = 300; line.cleared = true;
   const { ctx, texts } = recordingContext();
   draw(ctx, game, { muted: false, autopilot: true }, 16);
   const fixed = texts.find((t) => t.value === '✓ FIXED');
@@ -148,6 +205,7 @@ test('tangled lines span both lanes, show the countdown, and flash only during t
   const game = createGame(21, { mode: 'coop' });
   startRun(game);
   game.state = 'play';
+  game.nextSpawn = [Infinity, Infinity];
   game.runMs = 24000;
   update(game, 1, { speedScale: 0 });
   const line = game.lines.find((l) => l.tangled);
@@ -164,7 +222,10 @@ test('tangled lines span both lanes, show the countdown, and flash only during t
   assert.ok(recorded.texts.some((t) => t.value.includes('1.2')));
   assert.ok(recorded.fillRects.some((r) => r.w === 1240 && r.h === 6 && r.color === '#ffd94d'));
   assert.ok(recorded.texts.some((t) => t.value.includes('MISSED')));
-  assert.ok(recorded.strokeRects.some((r) => r.x === 14 && r.w === 1252 && r.color === '#ff5a5a'));
+  const box = recorded.strokeRects.find((r) => r.x === 14 && r.w === 1252 && r.color === '#ff5a5a');
+  assert.ok(box);
+  assert.ok(fieldToScreenY(COOP_LINE_HEIGHT) - fieldToScreenY(0) >= box.h);
+  assert.ok(fieldToScreenY(COOP_LINE_HEIGHT + COOP_LINE_GAP) - fieldToScreenY(0) >= box.h + 20);
   game.runMs += 500;
   recorded = recordingContext();
   draw(recorded.ctx, game, { tangledFlash: { lineId: line.id + 1, untilRunMs: game.runMs + 200 } }, 16);

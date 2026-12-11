@@ -213,12 +213,18 @@ export function draw(ctx, game, ui, dtMs) {
   }
   ctx.globalAlpha = 1;
   // popups
+  const popupTop = game.opts.mode === 'coop' ? COOP_FIELD_TOP : fieldToScreenY(0);
+  if (playing) {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, popupTop, LW, LH - popupTop); ctx.clip();
+  }
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i]; p.life -= dtMs; p.y -= dtMs * 0.045;
     if (p.life <= 0) { pops.splice(i, 1); continue; }
     ctx.globalAlpha = Math.min(1, p.life / 350);
-    text(ctx, p.text, p.x, p.y, p.big ? 40 : 24, p.color, 'center');
+    const size = p.big ? 40 : 24;
+    text(ctx, p.text, p.x, playing ? Math.max(p.y, popupTop + size / 2) : p.y, size, p.color, 'center');
   }
+  if (playing) ctx.restore();
   ctx.globalAlpha = 1;
 
   if (ui.confirmReset) {

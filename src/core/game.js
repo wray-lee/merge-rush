@@ -19,6 +19,11 @@ export const TANGLED_INTERVAL_MS = 15000;
 export const TANGLED_WINDOW_MS = 1200;
 export const TANGLED_POINTS = 750;
 export const TANGLED_STABILITY_COST = 1;
+// The 96px tangled row spans about 176.5 field units; the gap accommodates cursor labels.
+export const COOP_LINE_HEIGHT = 180;
+export const COOP_LINE_GAP = 40;
+const SPAWN_Y = -90;
+const COOP_SPAWN_DISTANCE = COOP_LINE_HEIGHT + COOP_LINE_GAP;
 
 export function createGame(seed = 0, opts = {}) {
   return {
@@ -113,6 +118,12 @@ function reserveLine(game) {
   return true;
 }
 
+function coopSpawnClear(game, lane) {
+  return game.lines.every((line) => line.dead ||
+    (lane !== null && !line.tangled && line.lane !== lane) ||
+    line.y - SPAWN_Y >= COOP_SPAWN_DISTANCE);
+}
+
 function spawnLine(game, lane, phase) {
   if (!reserveLine(game)) return;
   const first = !game.firstSpawned;
@@ -127,7 +138,7 @@ function spawnLine(game, lane, phase) {
   const line = {
     id: game.nextLineId++,
     lane,
-    y: -90,
+    y: SPAWN_Y,
     tokens: built.tokens.map((t) => ({ ...t, fixed: false, flashWrongMs: 0 })),
     glitchIdx: built.glitchIdx,
     goldenIdx: built.goldenIdx,
@@ -149,7 +160,7 @@ function spawnTangled(game) {
   const splitIndex = left.tokens.length;
   game.lines.push({
     id: game.nextLineId++, lane: 0, tangled: true, splitIndex,
-    y: -90,
+    y: SPAWN_Y,
     tokens: [...left.tokens, ...right.tokens].map((t) => ({ ...t, fixed: false, flashWrongMs: 0 })),
     glitchIdx: [left.glitchIdx[0], splitIndex + right.glitchIdx[0]],
     goldenIdx: -1,
@@ -355,12 +366,15 @@ export function update(game, dtMs, { speedScale = 1, autopilot = false, bot = nu
         game.events.push({ type: 'phase', phase: phase.name, label: phase.label });
         game.lastPhase = phase.name;
       }
-      if (game.opts.mode === 'coop' && game.runMs >= game.nextTangled && spawnTangled(game)) {
+      const coop = game.opts.mode === 'coop';
+      if (coop && game.runMs >= game.nextTangled && coopSpawnClear(game, null) && spawnTangled(game)) {
         game.nextTangled = game.runMs + TANGLED_INTERVAL_MS;
+        const delay = COOP_SPAWN_DISTANCE * 1000 / (phase.speed * (speedScale > 0 ? speedScale : 1));
+        game.nextSpawn = game.nextSpawn.map((next) => Math.max(next, game.runMs + delay));
       }
-      const lanes = game.opts.mode === 'coop' ? 2 : phase.lanes;
+      const lanes = coop ? 2 : phase.lanes;
       for (let lane = 0; lane < lanes; lane++) {
-        if (game.runMs >= game.nextSpawn[lane]) {
+        if (game.runMs >= game.nextSpawn[lane] && (!coop || coopSpawnClear(game, lane))) {
           spawnLine(game, lane, phase);
           game.nextSpawn[lane] = game.runMs + phase.spawnInterval;
         }

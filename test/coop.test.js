@@ -12,7 +12,7 @@ function coop(seed = 42) {
 
 function findTangled(game) {
   for (let i = 0; i < 600; i++) {
-    core.update(game, 100, { speedScale: 0 });
+    core.update(game, 100);
     const tangled = game.lines.find((line) => line.tangled && !line.cleared);
     if (tangled) return tangled;
     for (const line of game.lines) {
@@ -102,6 +102,7 @@ test('a tangled line occupies one capped slot and waits for an evictable line', 
   for (let i = 0; i < core.MAX_LINES / 2; i++) {
     game.nextSpawn = [0, 0];
     core.update(game, 1, { speedScale: 0 });
+    game.lines.forEach((line) => { line.y = 500; });
   }
   assert.equal(game.lines.length, core.MAX_LINES);
   game.nextSpawn = [Infinity, Infinity];
@@ -115,6 +116,46 @@ test('a tangled line occupies one capped slot and waits for an evictable line', 
   assert.equal(game.lines.length, core.MAX_LINES);
   assert.ok(!game.lines.includes(oldest));
   assert.equal(game.lines.filter((line) => line.tangled).length, 1);
+});
+
+test('tangled spawning waits for both lanes and normal lines wait behind it', () => {
+  const game = coop();
+  core.update(game, 1);
+  game.pausedFirst = false;
+  game.nextSpawn = [Infinity, Infinity];
+  const threshold = -90 + core.COOP_LINE_HEIGHT + core.COOP_LINE_GAP;
+  game.lines[0].y = threshold;
+  game.lines[1].y = threshold - 1;
+  game.lines[1].cleared = true;
+  game.runMs = core.TANGLED_START_MS - 1;
+  core.update(game, 1, { speedScale: 0 });
+  assert.ok(!game.lines.some((line) => line.tangled));
+  assert.equal(game.nextTangled, core.TANGLED_START_MS);
+
+  game.lines[1].y = threshold;
+  game.nextSpawn = [0, 0];
+  core.update(game, 1, { speedScale: 0 });
+  const tangled = game.lines.find((line) => line.tangled);
+  assert.ok(tangled);
+  assert.equal(game.lines.length, 3);
+  assert.ok(game.nextSpawn.every((next) => next > game.runMs));
+
+  game.nextSpawn = [0, 0];
+  core.update(game, 3000, { speedScale: 0 });
+  assert.equal(game.lines.length, 3);
+  tangled.y = threshold;
+  core.update(game, 1, { speedScale: 0 });
+  assert.equal(game.lines.length, 5);
+});
+
+test('a tangled spawn does not bring a later normal spawn forward', () => {
+  const game = coop();
+  game.runMs = core.TANGLED_START_MS - 1;
+  game.nextSpawn = [0, core.TANGLED_START_MS + 5000];
+  core.update(game, 1, { speedScale: 0 });
+  assert.ok(game.lines.some((line) => line.tangled));
+  assert.ok(game.nextSpawn[0] > game.runMs);
+  assert.equal(game.nextSpawn[1], core.TANGLED_START_MS + 5000);
 });
 
 test('missed tangled window resets the half and costs stability without crashing', () => {
@@ -171,4 +212,27 @@ test('co-op autopilot completes a deterministic full run with several tangled li
   assert.deepEqual(skilled, run(321, createBot(321, 0.8)));
   assert.equal(skilled.state, 'finished');
   assert.ok(skilled.tangledClears > 0);
+});
+
+test('co-op lines in overlapping lanes remain vertically separated throughout a run', () => {
+  for (const dt of [16, 100]) {
+    for (const seed of [0, 1, 42, 123, 321, 1000]) {
+      const game = coop(seed);
+      while (game.state === 'play') {
+        core.update(game, dt, { autopilot: true });
+        for (let i = 0; i < game.lines.length; i++) {
+          for (const other of game.lines.slice(i + 1)) {
+            const line = game.lines[i];
+            if (!line.tangled && !other.tangled && line.lane !== other.lane) continue;
+            assert.ok(Math.abs(line.y - other.y) + 1e-8 >= core.COOP_LINE_HEIGHT + core.COOP_LINE_GAP,
+              `seed ${seed}, dt ${dt}, time ${game.runMs}: lines ${line.id} and ${other.id} overlap`);
+          }
+        }
+      }
+      assert.equal(game.state, 'finished');
+      assert.equal(game.runMs, 90000);
+      const tangledClears = game.events.filter((event) => event.type === 'tangled').length;
+      assert.ok(tangledClears >= 4, `seed ${seed}, dt ${dt}: only ${tangledClears} tangled refactors`);
+    }
+  }
 });
