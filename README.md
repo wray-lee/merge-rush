@@ -17,22 +17,24 @@ npm run serve   # http://localhost:8765
 
 Vanilla JS + Canvas 2D. ES modules only.
 
-## How to play (solo, M0)
+## How to play
 
 - Code lines scroll down toward the **SHIP IT** gate. Each line is a short repeating pattern of shape tokens with a letter label.
 - Exactly one token per line is corrupted (wrong shape, red squiggle, jitter). Tap it — or move the cursor with arrows/WASD and press Space/Enter, or press the token's letter directly — before it ships.
 - A shipped bug costs 2% build stability; hitting 0 crashes the run. Wrong taps break your combo and cost 1.5% stability.
 - Combo multiplier rises every 5 clean fixes (x1 → x5). Golden **REFACTOR** tokens clear their whole line for 500 points.
 - 90-second run: warm-up (1 lane, tutorial first line) → escalation (2 lanes, decoys) → release crunch (faster, double glitches, golden tokens) → final rush.
+- Choose **2P CO-OP** on the title screen, press **2**, or press A on the second gamepad. Both lanes start immediately; each player fixes their half of a merge conflict within 1.2 seconds for 750 points.
 
 ## Booth features
 
-- **Attract mode**: after 20 s idle on the title, an autopilot plays a demo behind a banner; the leaderboard rotates in. Any input interrupts it.
+- **Attract mode**: after 20 s idle on the title, an autopilot alternates solo and co-op demos behind a banner; the leaderboards rotate in. Any input interrupts it.
 - **Idle abort**: 8 s without input mid-run aborts with no score saved. Score screen times out after 15 s back to title.
 - **Tag pick**: after a run, pick one of 12 preset tags (no free text). Auto-saves after 12 s with the highlighted tag.
-- **Leaderboard**: top 10 in `localStorage`, daily #1 shown on attract. Hold **Esc 3 s** on the title (plus confirm) to reset the board.
+- **Leaderboard**: separate solo and co-op top 10s in `localStorage`, daily #1 shown on attract. Hold **Esc 3 s** on the title (plus confirm) to reset both boards.
 - **`?leaderboard=1`** opens a mirror view that live-updates via `storage` events.
 - **`?soak=1`** runs autopilot forever with an on-screen health readout (fps, object counts, heap).
+- **`?mode=coop`** defaults new runs to co-op; combine with `?soak=1` or `?bot=0.5` for co-op autopilot.
 - **`?seed=N`** makes a run fully deterministic (used by tests).
 - **`?bot=0.5`** starts a normal-speed skill-bot run; values from 0 to 1 control its skill. Combine with `?seed=N` for a repeatable run.
 - Fullscreen and mute toggles (mute: `M` key too).
@@ -42,6 +44,7 @@ Vanilla JS + Canvas 2D. ES modules only.
 - Pointer (mouse/touch): tap tokens directly. Tokens are ≥56 px at 1080p.
 - Keyboard: arrows/WASD cursor + Space/Enter; or the letter printed on the token for a direct hit.
 - Gamepad: D-pad / left stick + A (Cross) select, B (Circle) back/abort — polled each frame; disconnect falls back to keyboard.
+- Co-op keyboard: P1 uses WASD + Space, P2 uses arrows + Enter or `/`. Gamepad 0 controls P1 and gamepad 1 controls P2; keyboard and pointer remain available.
 
 ## Layout
 
@@ -78,7 +81,7 @@ Covers: exactly-one-glitch (or two on double-glitch lines), decoys never breakin
 
 ## Status
 
-M0: solo core loop. Co-op (split field, dual-tap merge conflict) is a later milestone; `opts.mode` already threads through `resetRun()` as its hook.
+Solo and co-op booth play, including split leaderboards and alternating attract demos.
 
 Prototype built with an AI coding agent, Claude Code.
 
