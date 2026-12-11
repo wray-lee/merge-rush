@@ -4,6 +4,7 @@
 // later milestone can split the field without touching this logic's shape.
 import { makeRng, rint } from './rng.js';
 import { makeLine } from './pattern.js';
+import { botStep } from './bot.js';
 import { phaseAt, RUN_MS, SHIP_Y } from './schedule.js';
 import {
   applyFix, applyGolden, applyWrongTap, applyShipped, accuracy, rankForScore,
@@ -224,7 +225,7 @@ function shipLine(game, line) {
   line.dead = true;
 }
 
-export function update(game, dtMs, { speedScale = 1, autopilot = false } = {}) {
+export function update(game, dtMs, { speedScale = 1, autopilot = false, bot = null } = {}) {
   if (dtMs <= 0) return game;
   game.stateMs += dtMs;
 
@@ -261,9 +262,12 @@ export function update(game, dtMs, { speedScale = 1, autopilot = false } = {}) {
         if (game.state !== 'play') break;
       }
       game.lines = game.lines.filter((l) => !l.dead);
-      if (autopilot && game.state === 'play') {
-        game._autoAcc += dtMs;
-        if (game._autoAcc >= 120) { game._autoAcc = 0; autopilotStep(game); }
+      if (game.state === 'play') {
+        if (bot && bot.skill < 1) botStep(bot, game, selectToken);
+        else if (bot || autopilot) {
+          game._autoAcc += dtMs;
+          if (game._autoAcc >= 120) { game._autoAcc = 0; autopilotStep(game); }
+        }
       }
       if (game.state === 'play' && game.runMs >= RUN_MS) setState(game, 'finished');
       break;

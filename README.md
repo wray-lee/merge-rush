@@ -34,6 +34,7 @@ Vanilla JS + Canvas 2D. ES modules only.
 - **`?leaderboard=1`** opens a mirror view that live-updates via `storage` events.
 - **`?soak=1`** runs autopilot forever with an on-screen health readout (fps, object counts, heap).
 - **`?seed=N`** makes a run fully deterministic (used by tests).
+- **`?bot=0.5`** starts a normal-speed skill-bot run; values from 0 to 1 control its skill. Combine with `?seed=N` for a repeatable run.
 - Fullscreen and mute toggles (mute: `M` key too).
 
 ## Controls
@@ -55,6 +56,7 @@ src/
   storage.js       localStorage leaderboard persistence
   core/            pure, node-testable logic (no DOM)
     rng.js         seeded RNG (mulberry32)
+    bot.js         seeded skill-based bot
     pattern.js     pattern + line generation (glitches, decoys, golden)
     scoring.js     combo, points, stability, ranks
     schedule.js    90s phase timeline / spawn schedule

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOARD_KEY } from '../src/core/leaderboard.js';
+import { createBot } from '../src/core/bot.js';
+import { createGame, startRun, update } from '../src/core/game.js';
 
 let instance = 0;
 
-async function demoShell() {
+async function demoShell(search = '?seed=1', waitForDemo = true) {
   let now = 100, nextFrame, pads = [];
   const listeners = new Map(), texts = [];
   const on = (map, type, fn) => map.set(type, [...(map.get(type) ?? []), fn]);
@@ -40,7 +42,7 @@ async function demoShell() {
   Object.defineProperties(globalThis, {
     window: { configurable: true, value: { devicePixelRatio: 1 } },
     document: { configurable: true, value: document },
-    location: { configurable: true, value: { search: '?seed=1' } },
+    location: { configurable: true, value: { search } },
     navigator: { configurable: true, value: { getGamepads: () => pads } },
     performance: { configurable: true, value: { now: () => now } },
     localStorage: { configurable: true, value: {
@@ -53,8 +55,10 @@ async function demoShell() {
   });
   await import(`../src/main.js?test=${instance++}`);
   const frame = () => { now += 100; texts.length = 0; nextFrame(now); };
-  for (let i = 0; i < 200; i++) frame();
-  assert.equal(window.__game().demo, true);
+  if (waitForDemo) {
+    for (let i = 0; i < 200; i++) frame();
+    assert.equal(window.__game().demo, true);
+  }
   return {
     canvas, mute, fullscreen, document, storage, texts, frame,
     key: (key, type = 'keydown') => emit(listeners, type, { key }),
@@ -110,4 +114,22 @@ test('other keys, canvas taps and gamepad input start a human run during the dem
     assert.equal(shell.game().state, 'countdown', input);
     assert.equal(shell.game().demo, false, input);
   }
+});
+
+test('bot URL starts and plays a normal-speed run without idle abort', async () => {
+  for (const skill of [0, 0.5, 1]) {
+    const shell = await demoShell(`?seed=1&bot=${skill}`, false);
+    const game = createGame(1), bot = createBot(1, skill);
+    startRun(game);
+    for (let i = 0; i < 150; i++) { shell.frame(); update(game, 100, { bot }); }
+    assert.equal(shell.game().state, 'play');
+    assert.equal(shell.game().demo, false);
+    assert.ok(shell.game().fixes > 0);
+    assert.ok(shell.game().runMs >= 11000);
+    for (const field of ['runMs', 'fixes', 'shipped', 'stability']) assert.equal(shell.game()[field], game[field], `${skill}: ${field}`);
+  }
+});
+
+test('invalid bot URL leaves the normal demo behavior intact', async () => {
+  await demoShell('?seed=1&bot=invalid');
 });

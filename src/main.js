@@ -5,6 +5,7 @@ import {
   createGame, update, startRun, startHumanOnInput, abortRun, resetRun, selectToken, directLetter,
   moveCursor, stats, panicSkip, COUNTDOWN_MS,
 } from './core/game.js';
+import { createBot } from './core/bot.js';
 import { addEntry, dailyTop, dayStamp, PRESET_TAGS } from './core/leaderboard.js';
 import { draw, burst, popup, shake, particleCount, clearTransientFx, LW, LH } from './render.js';
 import { toLogical, hitToken, hitTag } from './input.js';
@@ -16,6 +17,10 @@ const seedParam = params.get('seed');
 const seed = seedParam === null ? Math.floor(Math.random() * 1e9) : Number(seedParam) || 0;
 const isMirror = params.get('leaderboard') === '1';
 const isSoak = params.get('soak') === '1';
+const botParam = params.get('bot');
+const botSkill = botParam !== null && botParam.trim() !== '' ? Number(botParam) : NaN;
+const hasBot = Number.isFinite(botSkill) && botSkill >= 0 && botSkill <= 1;
+let bot = null;
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -124,7 +129,7 @@ function idleStep(dtMs) {
     ui.autopilot = true; savedThisRun = false;
     lastInputAt = now;
   }
-  if (game.state === 'play' && !game.demo && idle >= 8000) {
+  if (game.state === 'play' && !game.demo && !hasBot && idle >= 8000) {
     abortRun(game); // no score saved
     toAttractReset();
     popup(LW / 2, 200, 'RUN ABORTED — IDLE', '#ffd94d', true);
@@ -352,9 +357,15 @@ function frame(now) {
   if (dt > 100) dt = 100; // tab-throttle guard; soak measures rAF fps honestly
   if (dt <= 0) dt = 16;
 
+  if (hasBot && game.state === 'attract') {
+    startRun(game);
+    bot = createBot(seed, botSkill);
+    ui.saved = false; ui.savedIdx = -1; ui.isNewBest = false; ui.tagIndex = 0;
+    savedThisRun = false;
+  }
   pollGamepad(dt);
   const speedScale = game.demo ? 0.55 : 1;
-  update(game, dt, { speedScale, autopilot: game.demo || isSoak || ui.autopilot });
+  update(game, dt, { speedScale, autopilot: game.demo || isSoak || ui.autopilot, bot });
   watchState();
   idleStep(dt);
   escStep();
@@ -372,7 +383,7 @@ if (isSoak) {
   savedThisRun = false;
   // soak: perpetual autopilot runs
   setInterval(() => {
-    if (game.state === 'attract') { startRun(game, { demo: true }); ui.autopilot = true; savedThisRun = false; }
+    if (!hasBot && game.state === 'attract') { startRun(game, { demo: true }); ui.autopilot = true; savedThisRun = false; }
     if ((game.state === 'finished' || game.state === 'crash') && !savedThisRun) { /* saved on leaderboard entry */ }
   }, 500);
 }
