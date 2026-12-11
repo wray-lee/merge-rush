@@ -9,7 +9,7 @@ let instance = 0;
 
 async function demoShell(search = '?seed=1', waitForDemo = true) {
   let now = 100, nextFrame, pads = [];
-  const listeners = new Map(), texts = [];
+  const listeners = new Map(), texts = [], intervals = [];
   const on = (map, type, fn) => map.set(type, [...(map.get(type) ?? []), fn]);
   const emit = (map, type, event = {}) => {
     event.preventDefault ??= () => { event.defaultPrevented = true; };
@@ -54,8 +54,15 @@ async function demoShell(search = '?seed=1', waitForDemo = true) {
     addEventListener: { configurable: true, value: (type, fn) => on(listeners, type, fn) },
     requestAnimationFrame: { configurable: true, value: (fn) => { nextFrame = fn; } },
   });
-  await import(`../src/main.js?test=${instance++}`);
-  const frame = () => { now += 100; texts.length = 0; nextFrame(now); };
+  const nativeSetInterval = globalThis.setInterval;
+  globalThis.setInterval = (fn, delay) => { intervals.push({ fn, delay, next: now + delay }); };
+  try { await import(`../src/main.js?test=${instance++}`); }
+  finally { globalThis.setInterval = nativeSetInterval; }
+  const frame = () => {
+    now += 100; texts.length = 0;
+    for (const timer of intervals) if (now >= timer.next) { timer.next += timer.delay; timer.fn(); }
+    nextFrame(now);
+  };
   if (waitForDemo) {
     for (let i = 0; i < 200; i++) frame();
     assert.equal(window.__game().demo, true);
@@ -117,6 +124,70 @@ test('other keys, canvas taps and gamepad input start a human run during the dem
   }
 });
 
+test('2 key and second gamepad A select co-op; other input uses the booth default', async () => {
+  for (const [search, input, mode] of [
+    ['?seed=1', '2', 'coop'],
+    ['?seed=1', 'second-pad', 'coop'],
+    ['?seed=1', 'x', 'solo'],
+    ['?seed=1&mode=coop', 'x', 'coop'],
+  ]) {
+    const shell = await demoShell(search, false);
+    if (input === 'second-pad') {
+      shell.setPads([null, { index: 1, buttons: [{ pressed: true }], axes: [0, 0] }]);
+      shell.frame();
+    } else shell.key(input);
+    assert.equal(shell.game().state, 'countdown');
+    assert.equal(shell.game().mode, mode, `${search}: ${input}`);
+  }
+});
+
+test('attract tap zones explicitly choose solo or co-op regardless of the default', async () => {
+  for (const [search, x, mode] of [
+    ['?seed=1', 880, 'coop'],
+    ['?seed=1&mode=coop', 400, 'solo'],
+    ['?seed=1&mode=coop', 100, 'coop'],
+  ]) {
+    const shell = await demoShell(search, false);
+    shell.canvas.dispatch('pointerdown', { clientX: x, clientY: 640 });
+    assert.equal(shell.game().state, 'countdown');
+    assert.equal(shell.game().mode, mode);
+  }
+});
+
+test('after a co-op run the next human run uses the configured default', async () => {
+  for (const [search, expected] of [['?seed=1', 'solo'], ['?seed=1&mode=coop', 'coop']]) {
+    const shell = await demoShell(search, false);
+    shell.key('2');
+    for (let i = 0; i < 1400 && (i === 0 || shell.game().state !== 'attract'); i++) {
+      if (i % 40 === 0) shell.key('x');
+      shell.frame();
+    }
+    assert.equal(shell.game().state, 'attract');
+    shell.key('x');
+    assert.equal(shell.game().mode, expected);
+  }
+});
+
+test('co-op keyboard and both gamepads move and select independently', async () => {
+  const shell = await demoShell('?seed=1', false);
+  shell.key('2');
+  for (let i = 0; i < 32; i++) shell.frame();
+  assert.equal(shell.game().state, 'play');
+  assert.deepEqual(shell.game().cursors.map((cursor) => cursor.idx), [0, 0]);
+  shell.key('d'); shell.key('ArrowRight');
+  assert.deepEqual(shell.game().cursors.map((cursor) => cursor.idx), [1, 1]);
+  const pad = (index, button) => ({ index, buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === button })), axes: [0, 0] });
+  shell.setPads([pad(0, 15), pad(1, 15)]); shell.frame();
+  assert.deepEqual(shell.game().cursors.map((cursor) => cursor.idx), [2, 2]);
+  shell.setPads([pad(0, -1), pad(1, -1)]); shell.frame();
+  const taps = shell.game().taps;
+  shell.setPads([pad(0, 0), pad(1, 0)]); shell.frame();
+  assert.equal(shell.game().taps, taps + 2);
+  shell.key('a'); shell.key('ArrowLeft');
+  shell.key(' '); shell.key('/');
+  assert.equal(shell.game().taps, taps + 4);
+});
+
 test('bot URL starts and plays a normal-speed run without idle abort', async () => {
   for (const skill of [0, 0.5, 1]) {
     const shell = await demoShell(`?seed=1&bot=${skill}`, false);
@@ -133,6 +204,31 @@ test('bot URL starts and plays a normal-speed run without idle abort', async () 
 
 test('invalid bot URL leaves the normal demo behavior intact', async () => {
   await demoShell('?seed=1&bot=invalid');
+});
+
+test('co-op bot and soak complete merge conflicts and save to the co-op board', async () => {
+  for (const search of ['?seed=1&mode=coop&bot=1', '?seed=1&mode=coop&soak=1']) {
+    const shell = await demoShell(search, false);
+    let merged = false;
+    for (let i = 0; i < 1200 && !shell.storage.get(BOARD_KEY).includes('"mode":"coop"'); i++) {
+      shell.frame();
+      if (shell.texts.includes('MERGED! +750')) merged = true;
+    }
+    assert.ok(merged, search);
+    const entries = JSON.parse(shell.storage.get(BOARD_KEY));
+    assert.ok(entries.some((entry) => entry.mode === 'coop' && entry.score > 0), search);
+  }
+});
+
+test('attract demos alternate solo and co-op and allow human takeover', async () => {
+  const shell = await demoShell();
+  assert.equal(shell.game().mode, 'solo');
+  for (let i = 0; i < 1600 && !(shell.game().demo && shell.game().mode === 'coop'); i++) shell.frame();
+  assert.equal(shell.game().mode, 'coop');
+  assert.equal(shell.game().demo, true);
+  shell.key('x');
+  assert.equal(shell.game().mode, 'solo');
+  assert.equal(shell.game().state, 'countdown');
 });
 
 test('shipped bug popup shows the actual stability cost', async () => {
