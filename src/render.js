@@ -210,9 +210,11 @@ function drawPlay(ctx, game, ui, now) {
   const lanes = game.runMs >= 20000 ? 2 : 1;
   // HUD
   text(ctx, `SCORE ${game.score}`, 18, 66, 26, COL.white);
-  const mult = comboMultiplier(game.streak);
-  text(ctx, `x${mult} COMBO`, 330, 66, 24, mult > 1 ? COL.yellow : COL.dim);
-  text(ctx, `STREAK ${game.streak}`, 520, 66, 20, COL.sky);
+  if (!game.demo) {
+    const mult = comboMultiplier(game.streak);
+    text(ctx, `x${mult} COMBO`, 330, 66, 24, mult > 1 ? COL.yellow : COL.dim);
+    text(ctx, `STREAK ${game.streak}`, 520, 66, 20, COL.sky);
+  }
   text(ctx, `${mm}:${ss}`, LW - 18, 66, 30, remain <= 10 ? COL.yellow : COL.white, 'right');
   // stability bar
   const bw = 420, bx = (LW - bw) / 2, by = LH - 34;

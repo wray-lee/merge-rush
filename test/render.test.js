@@ -26,3 +26,20 @@ test('cleared lines are rendered green with a fixed label', () => {
   assert.ok(texts.some((t) => t.value === '✓ FIXED' && t.color === '#7df0c8'));
   assert.ok(strokes.includes('#7df0c8'));
 });
+
+test('demo banner does not overlap the combo and streak HUD', () => {
+  const game = createGame(1);
+  startRun(game, { demo: true });
+  game.streak = 20;
+  const demo = recordingContext();
+  draw(demo.ctx, game, { muted: false, autopilot: true }, 16);
+  assert.ok(demo.texts.some((t) => t.value.startsWith('ATTRACT MODE')));
+  assert.ok(!demo.texts.some((t) => t.value.includes('COMBO') || t.value.startsWith('STREAK')));
+
+  startRun(game);
+  game.streak = 20;
+  const human = recordingContext();
+  draw(human.ctx, game, { muted: false, autopilot: false }, 16);
+  assert.ok(human.texts.some((t) => t.value === 'x5 COMBO'));
+  assert.ok(human.texts.some((t) => t.value === 'STREAK 20'));
+});
