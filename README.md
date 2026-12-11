@@ -78,6 +78,7 @@ src/
 test/
   balance.test.js          solo and co-op bot balance targets
   bot.test.js              solo skill bot
+  contrast.test.js         WCAG contrast and minimum sizes
   coop-bot.test.js         co-op bot decisions
   coop.test.js             co-op game rules
   core.test.js             core game rules
@@ -97,7 +98,7 @@ State machine: `attract → countdown → play → finished|crash → tagpick �
 npm test   # node --test
 ```
 
-Covers core rules (patterns, scoring, stability, reset and scheduling), deterministic bot behaviour and solo/co-op balance targets, co-op rules and input mapping, render smoke tests, browser shell behaviour, and solo/co-op leaderboard modes. It also checks sub-path-safe URLs and the local server's path handling and content types.
+Covers core rules (patterns, scoring, stability, reset and scheduling), deterministic bot behaviour and solo/co-op balance targets, co-op rules and input mapping, render smoke tests, browser shell behaviour, and solo/co-op leaderboard modes. It also checks WCAG AA contrast for every text and token colour, minimum token and text sizes, sub-path-safe URLs and the local server's path handling and content types.
 
 ## Status
 
