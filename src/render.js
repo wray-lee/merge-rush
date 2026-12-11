@@ -88,14 +88,14 @@ function fit(ctx) {
   return s;
 }
 
-function drawToken(ctx, tok, r, now, isCursor) {
+function drawToken(ctx, tok, r, now, isCursor, cleared) {
   const jx = tok.kind === 'glitch' && !tok.fixed ? Math.sin(now * 0.05 + r.x) * 3 : 0;
   const jy = tok.kind === 'glitch' && !tok.fixed ? Math.cos(now * 0.07 + r.y) * 2 : 0;
   const x = r.x + jx, y = r.y + jy;
   ctx.save();
   // plate
-  ctx.fillStyle = tok.kind === 'golden' ? '#3a2f08' : '#182c47';
-  ctx.strokeStyle = tok.kind === 'golden' ? COL.yellow : (isCursor ? COL.white : '#33597d');
+  ctx.fillStyle = cleared ? '#123d36' : (tok.kind === 'golden' ? '#3a2f08' : '#182c47');
+  ctx.strokeStyle = cleared ? COL.green : (tok.kind === 'golden' ? COL.yellow : (isCursor ? COL.white : '#33597d'));
   ctx.lineWidth = isCursor ? 4 : 2;
   ctx.beginPath(); ctx.roundRect(x, y, r.w, r.h, 10); ctx.fill(); ctx.stroke();
   if (isCursor) { ctx.strokeStyle = COL.sky; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - 4, y - 4, r.w + 8, r.h + 8, 12); ctx.stroke(); }
@@ -243,9 +243,13 @@ function drawPlay(ctx, game, ui, now) {
   for (const line of game.lines) {
     line.tokens.forEach((tok, idx) => {
       const r = tokenRect(line, idx, lanes);
-      const isCur = game.cursor.lineId === line.id && game.cursor.idx === idx && !ui.autopilot && !game.demo;
-      drawToken(ctx, tok, r, now, isCur);
+      const isCur = game.cursor.lineId === line.id && game.cursor.idx === idx && !line.cleared && !ui.autopilot && !game.demo;
+      drawToken(ctx, tok, r, now, isCur, line.cleared);
     });
+    if (line.cleared) {
+      const lr = laneRect(line.lane, lanes);
+      text(ctx, '✓ FIXED', lr.x + lr.w - 8, fieldToScreenY(line.y) - 10, 15, COL.green, 'right');
+    }
   }
   ctx.restore();
 

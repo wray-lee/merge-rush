@@ -35,7 +35,7 @@ export function hitToken(game, lx, ly) {
   const lanes = lanesFor(game);
   let best = null;
   for (const line of game.lines) {
-    if (line.dead) continue;
+    if (line.dead || line.cleared) continue;
     line.tokens.forEach((tok, idx) => {
       const r = tok._rect ?? tokenRect(line, idx, lanes);
       if (inside(r, lx, ly)) best = { lineId: line.id, idx };

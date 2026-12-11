@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, startRun, update, selectToken } from '../src/core/game.js';
+import { draw } from '../src/render.js';
+
+function recordingContext() {
+  const texts = [], strokes = [];
+  const ctx = new Proxy({
+    canvas: { width: 1280, height: 720 },
+    fillText(value, x, y) { texts.push({ value, x, y, color: this.fillStyle }); },
+    stroke() { strokes.push(this.strokeStyle); },
+  }, {
+    get(target, prop) { return prop in target ? target[prop] : () => {}; },
+  });
+  return { ctx, texts, strokes };
+}
+
+test('cleared lines are rendered green with a fixed label', () => {
+  const game = createGame(77);
+  startRun(game, { demo: true });
+  update(game, 16);
+  const line = game.lines[0];
+  selectToken(game, line.id, line.glitchIdx[0]);
+  const { ctx, texts, strokes } = recordingContext();
+  draw(ctx, game, { muted: false, autopilot: true }, 16);
+  assert.ok(texts.some((t) => t.value === '✓ FIXED' && t.color === '#7df0c8'));
+  assert.ok(strokes.includes('#7df0c8'));
+});

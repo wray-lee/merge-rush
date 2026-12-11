@@ -117,6 +117,7 @@ function spawnLine(game, lane, phase) {
     glitchIdx: built.glitchIdx,
     goldenIdx: built.goldenIdx,
     spawnedRunMs: game.runMs,
+    cleared: false,
     dead: false,
   };
   game.lines.push(line);
@@ -132,7 +133,7 @@ function fixToken(game, line, idx) {
   const r = applyFix(game, game.runMs, line.spawnedRunMs);
   game.events.push({ type: 'fix', lane: line.lane, idx, y: line.y, gained: r.gained, mult: r.mult });
   if (remainingGlitches(line) === 0) {
-    line.dead = true;
+    line.cleared = true;
     game.events.push({ type: 'clear', lane: line.lane, idx, y: line.y });
   }
   game.pausedFirst = false;
@@ -147,7 +148,7 @@ function crash(game) {
 export function selectToken(game, lineId, idx) {
   if (game.state !== 'play') return { result: 'ignored' };
   const line = game.lines.find((l) => l.id === lineId);
-  if (!line || line.dead) return { result: 'ignored' };
+  if (!line || line.dead || line.cleared) return { result: 'ignored' };
   const tok = line.tokens[idx];
   if (!tok || tok.fixed) return { result: 'ignored' };
   if (tok.kind === 'golden') {
@@ -156,7 +157,7 @@ export function selectToken(game, lineId, idx) {
     game.fixes += remaining;
     for (const t of line.tokens) if (t.kind === 'glitch') t.fixed = true;
     const r = applyGolden(game);
-    line.dead = true;
+    line.cleared = true;
     game.pausedFirst = false;
     game.events.push({ type: 'golden', lane: line.lane, idx, y: line.y, gained: r.gained });
     return { result: 'golden', gained: r.gained };
@@ -172,7 +173,7 @@ export function selectToken(game, lineId, idx) {
 export function directLetter(game, letter) {
   if (game.state !== 'play') return { result: 'ignored' };
   const L = String(letter).toUpperCase();
-  const ordered = [...game.lines].filter((l) => !l.dead).sort((a, b) => b.y - a.y);
+  const ordered = [...game.lines].filter((l) => !l.dead && !l.cleared).sort((a, b) => b.y - a.y);
   for (const line of ordered) {
     const idx = line.tokens.findIndex((t) => t.kind === 'glitch' && !t.fixed && t.letter.toUpperCase() === L);
     if (idx >= 0) return selectToken(game, line.id, idx);
@@ -181,7 +182,7 @@ export function directLetter(game, letter) {
 }
 
 export function moveCursor(game, dx, dy) {
-  const alive = game.lines.filter((l) => !l.dead);
+  const alive = game.lines.filter((l) => !l.dead && !l.cleared);
   if (!alive.length) return;
   let line = alive.find((l) => l.id === game.cursor.lineId) ?? alive[0];
   if (dy !== 0) {
@@ -201,7 +202,7 @@ export function moveCursor(game, dx, dy) {
 
 export function autopilotStep(game) {
   if (game.state !== 'play') return null;
-  const ordered = [...game.lines].filter((l) => !l.dead).sort((a, b) => b.y - a.y);
+  const ordered = [...game.lines].filter((l) => !l.dead && !l.cleared).sort((a, b) => b.y - a.y);
   for (const line of ordered) {
     const idx = line.tokens.findIndex((t) => t.kind === 'glitch' && !t.fixed);
     if (idx >= 0) return selectToken(game, line.id, idx);

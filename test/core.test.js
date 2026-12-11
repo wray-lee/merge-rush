@@ -2,16 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRng } from '../src/core/rng.js';
 import { makeLine } from '../src/core/pattern.js';
-import { phaseAt, PHASES } from '../src/core/schedule.js';
+import { phaseAt, PHASES, SHIP_Y } from '../src/core/schedule.js';
 import {
   comboMultiplier, applyFix, applyGolden, applyWrongTap, applyShipped, rankForScore,
   STABILITY_MAX, STABILITY_SHIP_COST,
 } from '../src/core/scoring.js';
 import {
-  createGame, resetRun, startRun, update, selectToken, directLetter, stats,
+  createGame, resetRun, startRun, update, selectToken, directLetter, moveCursor, autopilotStep, stats, MAX_LINES,
 } from '../src/core/game.js';
 import * as gameCore from '../src/core/game.js';
 import { addEntry, parseBoard, dailyTop, PRESET_TAGS } from '../src/core/leaderboard.js';
+import { hitToken } from '../src/input.js';
+import { tokenRect } from '../src/render.js';
 
 function blankState() {
   return {
@@ -227,6 +229,84 @@ test('direct letter hit fixes the matching glitch only', () => {
   const res = directLetter(g, letter);
   assert.equal(res.result, 'fix');
   assert.equal(g.fixes >= 1, true);
+});
+
+test('fixed lines keep scrolling until the ship gate and cannot be selected', () => {
+  const g = createGame(77);
+  startRun(g, { demo: true });
+  update(g, 16);
+  const line = g.lines[0];
+  const glitch = line.glitchIdx[0];
+  assert.equal(selectToken(g, line.id, glitch).result, 'fix');
+  assert.equal(line.cleared, true);
+  assert.equal(selectToken(g, line.id, (glitch + 1) % line.tokens.length).result, 'ignored');
+  assert.equal(directLetter(g, line.tokens[glitch].letter).result, 'ignored');
+  assert.equal(autopilotStep(g), null);
+  const r = tokenRect(line, 0, 1);
+  assert.equal(hitToken(g, r.x + r.w / 2, r.y + r.h / 2), null);
+  const y = line.y;
+  update(g, 1000);
+  assert.ok(g.lines.includes(line));
+  assert.ok(line.y > y);
+  line.y = SHIP_Y - 1;
+  update(g, 100);
+  assert.ok(!g.lines.includes(line));
+  assert.equal(g.shipped, 0);
+  assert.equal(g.stability, 100);
+});
+
+test('cursor skips retained fixed lines', () => {
+  const g = createGame(77);
+  startRun(g, { demo: true });
+  update(g, 16);
+  const line = g.lines[0];
+  selectToken(g, line.id, line.glitchIdx[0]);
+  update(g, 3400);
+  const active = g.lines.find((l) => !l.cleared);
+  assert.ok(active);
+  moveCursor(g, 0, 1);
+  assert.equal(g.cursor.lineId, active.id);
+});
+
+test('partially fixed lines remain playable and golden clears persist until shipping', () => {
+  const g = createGame(77);
+  startRun(g, { demo: true });
+  update(g, 16);
+  const line = g.lines[0];
+  const first = line.glitchIdx[0], second = (first + 1) % line.tokens.length;
+  line.tokens[second].kind = 'glitch';
+  assert.equal(selectToken(g, line.id, first).result, 'fix');
+  assert.equal(line.cleared, false);
+  assert.equal(selectToken(g, line.id, second).result, 'fix');
+  assert.equal(line.cleared, true);
+
+  const goldenGame = createGame(78);
+  startRun(goldenGame, { demo: true });
+  update(goldenGame, 16);
+  const goldenLine = goldenGame.lines[0];
+  const golden = (goldenLine.glitchIdx[0] + 1) % goldenLine.tokens.length;
+  goldenLine.tokens[golden].kind = 'golden';
+  assert.equal(selectToken(goldenGame, goldenLine.id, golden).result, 'golden');
+  assert.equal(goldenLine.cleared, true);
+  update(goldenGame, 1000);
+  assert.ok(goldenGame.lines.includes(goldenLine));
+  goldenLine.y = SHIP_Y - 1;
+  update(goldenGame, 100);
+  assert.ok(!goldenGame.lines.includes(goldenLine));
+  assert.equal(goldenGame.shipped, 0);
+});
+
+test('kept fixed lines are bounded by the line cap', () => {
+  const g = createGame(88);
+  startRun(g, { demo: true });
+  let max = 0;
+  for (let i = 0; i < 700; i++) {
+    update(g, 100, { speedScale: 0, autopilot: true });
+    max = Math.max(max, g.lines.length);
+    assert.ok(g.lines.length <= MAX_LINES);
+  }
+  assert.equal(max, MAX_LINES);
+  assert.ok(g.lines.every((line) => line.cleared));
 });
 
 test('full state machine reaches leaderboard then attract', () => {
