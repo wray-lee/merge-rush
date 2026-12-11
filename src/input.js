@@ -1,7 +1,7 @@
 // Hit-testing: pointer client coords -> logical 1280x720 play field.
 // Shares render's geometry so what you see is what you tap.
 import { phaseAt } from './core/schedule.js';
-import { tokenRect, tagCellRect, LW, LH } from './render.js';
+import { tokenRect, tagCellRect, LW, LH, COOP_FIELD_TOP, COOP_FIELD_BOTTOM } from './render.js';
 import { PRESET_TAGS } from './core/leaderboard.js';
 
 export function lanesFor(game) {
@@ -51,11 +51,12 @@ const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 export function hitToken(game, lx, ly) {
   const lanes = lanesFor(game);
   const coop = game.opts?.mode === 'coop';
+  if (coop && (lx < 8 || lx > LW - 8 || ly < COOP_FIELD_TOP || ly > COOP_FIELD_BOTTOM)) return null;
   let best = null;
   for (const line of game.lines) {
     if (line.dead || line.cleared) continue;
     line.tokens.forEach((tok, idx) => {
-      const r = tok._rect ?? tokenRect(line, idx, coop && line.tangled ? 1 : lanes);
+      const r = tok._rect ?? tokenRect(line, idx, lanes, coop);
       if (inside(r, lx, ly)) {
         best = { lineId: line.id, idx };
         if (coop) best.player = line.tangled ? (idx < line.splitIndex ? 0 : 1) : line.lane;

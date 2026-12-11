@@ -9,6 +9,7 @@ import { comboMultiplier } from './core/scoring.js';
 import { TANGLED_WINDOW_MS } from './core/game.js';
 
 export const LW = 1280, LH = 720;
+export const COOP_FIELD_TOP = 130, COOP_FIELD_BOTTOM = LH - 84 + 6;
 const COL = {
   bg: '#0e1626', panel: '#13203547', chrome: '#16283f',
   sky: '#6ec1ff', white: '#ffffff', dim: '#9db8d2',
@@ -41,17 +42,17 @@ export function laneRect(lane, lanes) {
   const w = LW / lanes;
   return { x: lane * w + 14, y: 92, w: w - 28, h: LH - 92 - 84 };
 }
-export function tokenRect(line, idx, lanes) {
+export function tokenRect(line, idx, lanes, coop = false) {
   let lane = line.lane, n = line.tokens.length, tokenIdx = idx;
   if (line.tangled) {
     const right = idx >= line.splitIndex;
     const start = right ? line.splitIndex : 0;
     const end = right ? line.tokens.length : line.splitIndex;
-    lane = right ? 1 : 0; lanes = 2; n = end - start; tokenIdx = idx - start;
+    lane = right ? 1 : 0; lanes = 2; n = end - start; tokenIdx = idx - start; coop = true;
   }
   const lr = laneRect(lane, lanes);
   const gap = 10;
-  const tw = Math.min(92, (lr.w - gap * (n - 1)) / n);
+  const tw = Math.min(92, (lr.w - (coop ? 16 : 0) - gap * (n - 1)) / n);
   const th = 64;
   const total = tw * n + gap * (n - 1);
   const x0 = lr.x + (lr.w - total) / 2;
@@ -231,11 +232,9 @@ export function draw(ctx, game, ui, dtMs) {
   ctx.restore();
 }
 
-function drawPlay(ctx, game, ui, now) {
+function drawHud(ctx, game, coop) {
   const remain = Math.max(0, 90 - game.runMs / 1000);
   const mm = String(Math.floor(remain / 60)), ss = String(Math.floor(remain % 60)).padStart(2, '0');
-  const coop = game.opts.mode === 'coop';
-  const lanes = coop || game.runMs >= 20000 ? 2 : 1;
   // HUD
   text(ctx, `SCORE ${game.score}`, 18, 66, 26, COL.white);
   if (!game.demo) {
@@ -253,6 +252,12 @@ function drawPlay(ctx, game, ui, now) {
   ctx.fillRect(bx, by, (bw * game.stability) / 100, 16);
   ctx.strokeStyle = '#33597d'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, 16);
   if (game.stability <= 25) text(ctx, '! LOW — SHIP BUGS DRAIN THE BUILD !', LW / 2, by - 38, 18, COL.yellow, 'center');
+}
+
+function drawPlay(ctx, game, ui, now) {
+  const coop = game.opts.mode === 'coop';
+  const lanes = coop || game.runMs >= 20000 ? 2 : 1;
+  if (!coop) drawHud(ctx, game, coop);
 
   // ship gate
   const shipY = fieldToScreenY(SHIP_Y);
@@ -267,35 +272,30 @@ function drawPlay(ctx, game, ui, now) {
     ctx.beginPath(); ctx.roundRect(lr.x - 6, lr.y - 6, lr.w + 12, lr.h + 12, 12); ctx.stroke();
   }
 
-  if (coop) {
-    text(ctx, 'P1 · WASD + SPACE', 28, 110, 17, COL.sky);
-    text(ctx, 'P2 · ARROWS + ENTER', LW - 28, 110, 17, COL.green, 'right');
-  }
-
   ctx.save();
   ctx.beginPath();
-  if (coop) ctx.rect(8, 86, LW - 16, LH - 92 - 84 + 12);
+  if (coop) ctx.rect(8, COOP_FIELD_TOP, LW - 16, COOP_FIELD_BOTTOM - COOP_FIELD_TOP);
   else for (let l = 0; l < lanes; l++) { const lr = laneRect(l, lanes); ctx.rect(lr.x - 6, lr.y - 6, lr.w + 12, lr.h + 12); }
   ctx.clip();
   for (const line of game.lines) {
     if (coop && line.tangled) {
       const y = fieldToScreenY(line.y), missed = ui.tangledFlash?.lineId === line.id && game.runMs < ui.tangledFlash.untilRunMs;
       ctx.fillStyle = missed ? 'rgba(255,90,90,0.3)' : 'rgba(110,193,255,0.12)';
-      ctx.fillRect(14, y - 22, LW - 28, 92);
+      ctx.fillRect(14, y, LW - 28, 96);
       ctx.strokeStyle = missed ? COL.red : COL.sky; ctx.lineWidth = missed ? 5 : 2;
-      ctx.strokeRect(14, y - 22, LW - 28, 92);
+      ctx.strokeRect(14, y, LW - 28, 96);
       const countdown = line.tangledFirstAt == null || line.cleared ? '' : ` · ${(Math.max(0, TANGLED_WINDOW_MS - (game.runMs - line.tangledFirstAt)) / 1000).toFixed(1)}s`;
-      text(ctx, `MERGE CONFLICT · ${missed ? '✕ MISSED WINDOW' : 'BOTH PLAYERS'}${countdown}`, LW / 2, y - 11, 16, missed ? COL.red : COL.white, 'center');
-      text(ctx, 'P1', 42, y - 11, 16, COL.white);
-      text(ctx, 'P2', LW - 42, y - 11, 16, COL.white, 'right');
+      text(ctx, `MERGE CONFLICT · ${missed ? '✕ MISSED WINDOW' : 'BOTH PLAYERS'}${countdown}`, LW / 2, y + 77, 16, missed ? COL.red : COL.white, 'center');
+      text(ctx, 'P1', 42, y + 77, 16, COL.white);
+      text(ctx, 'P2', LW - 42, y + 77, 16, COL.white, 'right');
       if (line.tangledFirstAt != null && !line.cleared) {
         const remaining = Math.max(0, Math.min(1, 1 - (game.runMs - line.tangledFirstAt) / TANGLED_WINDOW_MS));
-        ctx.fillStyle = '#0a1526'; ctx.fillRect(20, y + 64, LW - 40, 6);
-        ctx.fillStyle = COL.yellow; ctx.fillRect(20, y + 64, (LW - 40) * remaining, 6);
+        ctx.fillStyle = '#0a1526'; ctx.fillRect(20, y + 89, LW - 40, 6);
+        ctx.fillStyle = COL.yellow; ctx.fillRect(20, y + 89, (LW - 40) * remaining, 6);
       }
     }
     line.tokens.forEach((tok, idx) => {
-      const r = tokenRect(line, idx, lanes);
+      const r = tokenRect(line, idx, lanes, coop);
       const isCur = !coop && game.cursor.lineId === line.id && game.cursor.idx === idx && !line.cleared && !ui.autopilot && !game.demo;
       drawToken(ctx, tok, r, now, isCur, line.cleared);
       if (coop && !line.cleared && !ui.autopilot && !game.demo) {
@@ -306,10 +306,20 @@ function drawPlay(ctx, game, ui, now) {
     });
     if (line.cleared) {
       const lr = laneRect(line.tangled ? 1 : line.lane, lanes);
-      text(ctx, '✓ FIXED', lr.x + lr.w - 8, fieldToScreenY(line.y) - 10, 15, COL.green, 'right');
+      if (coop) {
+        const r = tokenRect(line, line.tokens.length - 1, lanes, true);
+        ctx.fillStyle = '#123d36'; ctx.fillRect(r.x + r.w - 82, r.y + 42, 78, 20);
+        text(ctx, '✓ FIXED', r.x + r.w - 6, r.y + 52, 15, COL.green, 'right');
+      } else text(ctx, '✓ FIXED', lr.x + lr.w - 8, fieldToScreenY(line.y) - 10, 15, COL.green, 'right');
     }
   }
   ctx.restore();
+
+  if (coop) {
+    drawHud(ctx, game, coop);
+    text(ctx, 'P1 · WASD + SPACE', 28, 110, 17, COL.sky);
+    text(ctx, 'P2 · ARROWS + ENTER', LW - 28, 110, 17, COL.green, 'right');
+  }
 
   if (game.pausedFirst && game.lines.length) {
     const pulse = 1 + Math.sin(now * 0.008) * 0.06;

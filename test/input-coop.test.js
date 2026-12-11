@@ -38,6 +38,15 @@ test('co-op always uses two lanes and ordinary hits identify the lane owner', ()
   assert.equal(hitToken(g, -100, -100), null);
 });
 
+test('co-op hit testing matches the narrowed rows and excludes clipped areas', () => {
+  const wide = line(4, 1, { y: 0, tokens: Array.from({ length: 7 }, () => ({})) });
+  const g = game('coop', [wide]);
+  const r = tokenRect(wide, 0, 2, true);
+  assert.equal(hitToken(g, r.x + 1, 120), null);
+  assert.deepEqual(hitToken(g, r.x + 1, 140), { lineId: 4, idx: 0, player: 1 });
+  assert.equal(hitToken(g, r.x - 1, 140), null);
+});
+
 test('tangled hits use the full field and split ownership at splitIndex', () => {
   const tangled = line(3, 0, { tangled: true, splitIndex: 5, tokens: Array.from({ length: 10 }, () => ({})) });
   const g = game('coop', [tangled]);

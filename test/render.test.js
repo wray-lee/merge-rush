@@ -1,20 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, startRun, update, selectToken } from '../src/core/game.js';
-import { draw, tokenRect, attractZoneRect } from '../src/render.js';
+import { PHASES } from '../src/core/schedule.js';
+import { draw, tokenRect, laneRect, fieldToScreenY, attractZoneRect } from '../src/render.js';
 
 function recordingContext() {
   const texts = [], strokes = [], strokeRects = [], fillRects = [];
+  const clips = [], stack = [];
+  let clip = null, path = [];
   const ctx = new Proxy({
     canvas: { width: 1280, height: 720 },
-    fillText(value, x, y) { texts.push({ value, x, y, color: this.fillStyle }); },
+    save() { stack.push(clip); },
+    restore() { clip = stack.pop(); },
+    beginPath() { path = []; },
+    rect(x, y, w, h) { path.push({ x, y, w, h }); },
+    clip() { clip = path.slice(); clips.push(clip); },
+    fillText(value, x, y) { texts.push({ value, x, y, color: this.fillStyle, clip }); },
     stroke() { strokes.push(this.strokeStyle); },
     strokeRect(x, y, w, h) { strokeRects.push({ x, y, w, h, color: this.strokeStyle }); },
     fillRect(x, y, w, h) { fillRects.push({ x, y, w, h, color: this.fillStyle }); },
   }, {
     get(target, prop) { return prop in target ? target[prop] : () => {}; },
   });
-  return { ctx, texts, strokes, strokeRects, fillRects };
+  return { ctx, texts, strokes, strokeRects, fillRects, clips };
 }
 
 test('cleared lines are rendered green with a fixed label', () => {
@@ -81,6 +89,59 @@ test('co-op shows both players and their cursors from the start', () => {
   assert.ok(strokes.includes('#6ec1ff'));
   assert.ok(strokes.includes('#7df0c8'));
   assert.ok(texts.some((t) => t.value === '2P CO-OP'));
+});
+
+test('co-op clips scrolling lines below the headers, then draws headers and HUD unclipped', () => {
+  const game = createGame(12, { mode: 'coop' });
+  startRun(game);
+  game.state = 'play';
+  update(game, 16);
+  game.pausedFirst = false;
+  const recorded = recordingContext();
+  draw(recorded.ctx, game, { muted: false, autopilot: false }, 16);
+  const header = recorded.texts.find((t) => t.value === 'P1 · WASD + SPACE');
+  const hud = recorded.texts.find((t) => t.value.startsWith('SCORE '));
+  const token = recorded.texts.find((t) => t.value === game.lines[0].tokens[0].letter);
+  assert.ok(token.clip);
+  assert.ok(token.clip.every((r) => r.y >= header.y + 10));
+  assert.equal(header.clip, null);
+  assert.equal(hud.clip, null);
+  assert.ok(recorded.texts.indexOf(header) > recorded.texts.indexOf(token));
+  assert.ok(recorded.texts.indexOf(hud) > recorded.texts.indexOf(token));
+});
+
+test('co-op status labels stay within their own line areas', () => {
+  const game = createGame(21, { mode: 'coop' });
+  startRun(game);
+  game.state = 'play';
+  game.runMs = 24000;
+  update(game, 1, { speedScale: 0 });
+  game.pausedFirst = false;
+  const line = game.lines.find((l) => !l.tangled && l.lane === 1);
+  const tangled = game.lines.find((l) => l.tangled);
+  line.y = 100; tangled.y = 300; line.cleared = true;
+  const { ctx, texts } = recordingContext();
+  draw(ctx, game, { muted: false, autopilot: true }, 16);
+  const fixed = texts.find((t) => t.value === '✓ FIXED');
+  const conflict = texts.find((t) => t.value.includes('MERGE CONFLICT'));
+  assert.ok(fixed.y >= fieldToScreenY(line.y) && fixed.y <= fieldToScreenY(line.y) + 64);
+  assert.ok(fixed.x > laneRect(1, 2).x && fixed.x <= laneRect(1, 2).x + laneRect(1, 2).w);
+  assert.ok(conflict.y >= fieldToScreenY(tangled.y) && conflict.y <= fieldToScreenY(tangled.y) + 96);
+});
+
+test('widest phase and tangled token rows fit inside both co-op lanes with 8px margins', () => {
+  const length = Math.max(...PHASES.map((phase) => phase.lenMax));
+  for (const lane of [0, 1]) {
+    const normal = { lane, y: 0, tokens: Array(length).fill({}) };
+    const tangled = { lane: 0, y: 0, tangled: true, splitIndex: length, tokens: Array(length * 2).fill({}) };
+    for (const [line, start] of [[normal, 0], [tangled, lane * length]]) {
+      const first = tokenRect(line, start, 2, true);
+      const last = tokenRect(line, start + length - 1, 2, true);
+      const lr = laneRect(lane, 2);
+      assert.ok(first.x >= lr.x + 8 - 1e-9, `${lane}: left`);
+      assert.ok(last.x + last.w <= lr.x + lr.w - 8 + 1e-9, `${lane}: right`);
+    }
+  }
 });
 
 test('tangled lines span both lanes, show the countdown, and flash only during the miss interval', () => {

@@ -30,9 +30,19 @@ const btnFs = document.getElementById('btnFs');
 const btnMute = document.getElementById('btnMute');
 const mirrorEl = document.getElementById('mirror');
 const healthEl = document.getElementById('health');
+const hintEl = document.getElementById('hint');
 
 let board = loadBoard();
 let game = createGame(seed, { mode: defaultMode });
+let hintMode = null;
+function syncHint() {
+  if (isMirror || hintMode === game.opts.mode) return;
+  hintMode = game.opts.mode;
+  hintEl.textContent = hintMode === 'coop'
+    ? 'P1: WASD + Space · P2: Arrows + Enter · or tap'
+    : 'Tap the odd token · Arrows/WASD + Space · or press its letter';
+}
+syncHint();
 const ui = {
   board, daily: null, stats: stats(game), tagIndex: 0,
   savedIdx: -1, saved: false, isNewBest: false,
@@ -66,6 +76,7 @@ function onAnyInput(mode = defaultMode) {
 function startHuman(mode = defaultMode) {
   if (game.state !== 'attract' && !game.demo) return false;
   startRun(game, { mode });
+  syncHint();
   ui.saved = false; ui.savedIdx = -1; ui.isNewBest = false; ui.tagIndex = 0;
   ui.tangledFlash = null;
   savedThisRun = false;
@@ -359,7 +370,7 @@ function countdownBeeps() {
 function renderMirror() {
   if (!isMirror) return;
   mirrorEl.hidden = false; canvas.hidden = true;
-  document.getElementById('hint').textContent = 'Mirror leaderboard — updates live via storage events.';
+  hintEl.textContent = 'Mirror leaderboard — updates live via storage events.';
   const paint = (b) => {
     mirrorEl.innerHTML = '<h1>LEADERBOARD</h1>' + ['solo', 'coop'].map((mode) => {
       const entries = b.filter((entry) => (entry.mode ?? 'solo') === mode);
@@ -410,6 +421,7 @@ function frame(now) {
   update(game, dt, { speedScale, autopilot: game.demo || isSoak || ui.autopilot, bot });
   watchState();
   idleStep(dt);
+  syncHint();
   escStep();
   countdownBeeps();
   drainEvents();

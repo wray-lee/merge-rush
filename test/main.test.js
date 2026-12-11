@@ -32,7 +32,9 @@ async function demoShell(search = '?seed=1', waitForDemo = true) {
   });
   canvas.getContext = () => ctx;
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 720 });
-  const elements = { game: canvas, btnMute: mute, btnFs: fullscreen, mirror: element(), health: element() };
+  const hint = element();
+  hint.textContent = 'Tap the odd token · Arrows/WASD + Space · or press its letter';
+  const elements = { game: canvas, btnMute: mute, btnFs: fullscreen, mirror: element(), health: element(), hint };
   const document = {
     getElementById: (id) => elements[id],
     fullscreenElement: null,
@@ -41,7 +43,7 @@ async function demoShell(search = '?seed=1', waitForDemo = true) {
   };
   const storage = new Map([[BOARD_KEY, JSON.stringify([{ tag: 'SKY', score: 100 }])]]);
   Object.defineProperties(globalThis, {
-    window: { configurable: true, value: { devicePixelRatio: 1 } },
+    window: { configurable: true, value: { devicePixelRatio: 1, addEventListener: (type, fn) => on(listeners, type, fn) } },
     document: { configurable: true, value: document },
     location: { configurable: true, value: { search } },
     navigator: { configurable: true, value: { getGamepads: () => pads } },
@@ -68,7 +70,7 @@ async function demoShell(search = '?seed=1', waitForDemo = true) {
     assert.equal(window.__game().demo, true);
   }
   return {
-    canvas, mute, fullscreen, document, storage, texts, frame,
+    canvas, mute, fullscreen, hint, document, storage, texts, frame,
     key: (key, type = 'keydown') => emit(listeners, type, { key }),
     setPads: (value) => { pads = value; },
     game: () => window.__game(),
@@ -154,6 +156,30 @@ test('attract tap zones explicitly choose solo or co-op regardless of the defaul
   }
 });
 
+test('footer follows mode changes and preserves the mirror message', async () => {
+  const solo = 'Tap the odd token · Arrows/WASD + Space · or press its letter';
+  const coop = 'P1: WASD + Space · P2: Arrows + Enter · or tap';
+  const shell = await demoShell('?seed=1', false);
+  assert.equal(shell.hint.textContent, solo);
+  shell.key('2');
+  assert.equal(shell.hint.textContent, coop);
+  for (let i = 0; i < 1400 && (i === 0 || shell.game().state !== 'attract'); i++) {
+    if (i % 40 === 0) shell.key('x');
+    shell.frame();
+  }
+  assert.equal(shell.game().state, 'attract');
+  assert.equal(shell.hint.textContent, solo);
+
+  const configured = await demoShell('?seed=1&mode=coop', false);
+  assert.equal(configured.hint.textContent, coop);
+  configured.canvas.dispatch('pointerdown', { clientX: 400, clientY: 640 });
+  assert.equal(configured.hint.textContent, solo);
+
+  const mirror = await demoShell('?leaderboard=1&mode=coop', false);
+  mirror.frame();
+  assert.equal(mirror.hint.textContent, 'Mirror leaderboard — updates live via storage events.');
+});
+
 test('after a co-op run the next human run uses the configured default', async () => {
   for (const [search, expected] of [['?seed=1', 'solo'], ['?seed=1&mode=coop', 'coop']]) {
     const shell = await demoShell(search, false);
@@ -226,9 +252,11 @@ test('attract demos alternate solo and co-op and allow human takeover', async ()
   for (let i = 0; i < 1600 && !(shell.game().demo && shell.game().mode === 'coop'); i++) shell.frame();
   assert.equal(shell.game().mode, 'coop');
   assert.equal(shell.game().demo, true);
+  assert.equal(shell.hint.textContent, 'P1: WASD + Space · P2: Arrows + Enter · or tap');
   shell.key('x');
   assert.equal(shell.game().mode, 'solo');
   assert.equal(shell.game().state, 'countdown');
+  assert.equal(shell.hint.textContent, 'Tap the odd token · Arrows/WASD + Space · or press its letter');
 });
 
 test('shipped bug popup shows the actual stability cost', async () => {
