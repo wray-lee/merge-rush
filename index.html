@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MERGE RUSH: Glitch Hunt</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720" tabindex="0" aria-label="Merge Rush game canvas. Tap tokens, use arrow keys and Enter, or press the letter on a token."></canvas>
+  <div id="bar">
+    <button id="btnFs" type="button">Fullscreen</button>
+    <button id="btnMute" type="button" aria-pressed="false">Sound: On</button>
+    <span id="hint">Tap the odd token &middot; Arrows/WASD + Space &middot; or press its letter</span>
+  </div>
+  <div id="mirror" hidden></div>
+  <div id="health" hidden></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

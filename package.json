@@ -1,0 +1,11 @@
+{
+  "name": "merge-rush-glitch-hunt",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MERGE RUSH: Glitch Hunt - 90-second booth mini game (solo M0). Vanilla JS + Canvas 2D, no dependencies.",
+  "scripts": {
+    "test": "node --test",
+    "serve": "node -e \"require('http').createServer((q,s)=>{const f=require('fs'),p=require('path');let u=q.url.split('?')[0];if(u==='/')u='/index.html';const fp=p.normalize(p.join('.',u));if(!fp.startsWith('.')){s.writeHead(403);return s.end()}f.readFile(fp,(e,d)=>{if(e){s.writeHead(404);return s.end()}s.writeHead(200,{'content-type':fp.endsWith('.js')?'text/javascript':fp.endsWith('.css')?'text/css':'text/html'});s.end(d)})}).listen(8765,()=>console.log('http://localhost:8765'))\""
+  }
+}

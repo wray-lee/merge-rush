@@ -1,0 +1,276 @@
+// State machine + run simulation. Pure logic: no DOM, no rendering.
+// States: attract -> countdown -> play -> finished|crash -> tagpick -> leaderboard -> attract
+// Co-op hook: opts.mode ('solo'|'coop') is carried through resetRun so the
+// later milestone can split the field without touching this logic's shape.
+import { makeRng, rint } from './rng.js';
+import { makeLine } from './pattern.js';
+import { phaseAt, RUN_MS, SHIP_Y } from './schedule.js';
+import {
+  applyFix, applyGolden, applyWrongTap, applyShipped, accuracy, rankForScore,
+} from './scoring.js';
+
+export const COUNTDOWN_MS = 3000;
+export const CRASH_MS = 2500;
+export const FINISHED_MS = 6000;
+export const TAGPICK_MS = 12000;
+export const LEADERBOARD_MS = 15000;
+export const MAX_LINES = 12; // pooled-object cap: further spawns are skipped
+
+export function createGame(seed = 0, opts = {}) {
+  return {
+    seed,
+    opts: { mode: opts.mode ?? 'solo', autopilot: !!opts.autopilot },
+    rng: makeRng(seed),
+    state: 'attract',
+    stateMs: 0,
+    runMs: 0,
+    attractMs: 0,
+    demo: false,
+    lines: [],
+    nextSpawn: [0, 0],
+    nextLineId: 1,
+    cursor: { lineId: -1, idx: 0 },
+    pausedFirst: true,
+    firstSpawned: false,
+    events: [],
+    lastPhase: 'warmup',
+    _autoAcc: 0,
+    score: 0, streak: 0, bestStreak: 0, fixes: 0, taps: 0, shipped: 0,
+    refactors: 0, stability: 100, fastestFixMs: null,
+  };
+}
+
+// One resetRun() for run end, abort and mode select. Rebuilding from the
+// same seed makes it idempotent: identical state every time.
+export function resetRun(game) {
+  return createGame(game.seed, game.opts);
+}
+
+export function stats(game) {
+  return {
+    score: game.score,
+    bestStreak: game.bestStreak,
+    fixes: game.fixes,
+    accuracy: accuracy(game),
+    fastestFixMs: game.fastestFixMs,
+    rank: rankForScore(game.score),
+    refactors: game.refactors,
+    shipped: game.shipped,
+    stability: game.stability,
+  };
+}
+
+function setState(game, s) {
+  game.state = s;
+  game.stateMs = 0;
+}
+
+export function startRun(game, { demo = false } = {}) {
+  const fresh = resetRun(game);
+  // demo runs skip the countdown so attract loops stay tight
+  Object.assign(game, fresh, { state: demo ? 'play' : 'countdown', demo });
+  return game;
+}
+
+export function abortRun(game) {
+  Object.assign(game, resetRun(game));
+  return game;
+}
+
+function toAttract(game) {
+  Object.assign(game, resetRun(game));
+}
+
+export function panicSkip(game) {
+  if (game.state === 'finished') { setState(game, 'tagpick'); return true; }
+  if (game.state === 'tagpick') { setState(game, 'leaderboard'); return true; }
+  if (game.state === 'leaderboard') { toAttract(game); return true; }
+  return false;
+}
+
+function remainingGlitches(line) {
+  return line.tokens.filter((t) => t.kind === 'glitch' && !t.fixed).length;
+}
+
+function spawnLine(game, lane, phase) {
+  if (game.lines.length >= MAX_LINES) return;
+  const first = !game.firstSpawned;
+  const length = first ? 5 : phase.lenMin + rint(game.rng, phase.lenMax - phase.lenMin + 1);
+  const built = makeLine(game.rng, {
+    length,
+    doubleChance: phase.doubleChance,
+    decoyChance: phase.decoyChance,
+    goldenChance: phase.goldenChance,
+    first,
+  });
+  const line = {
+    id: game.nextLineId++,
+    lane,
+    y: -90,
+    tokens: built.tokens.map((t) => ({ ...t, fixed: false, flashWrongMs: 0 })),
+    glitchIdx: built.glitchIdx,
+    goldenIdx: built.goldenIdx,
+    spawnedRunMs: game.runMs,
+    dead: false,
+  };
+  game.lines.push(line);
+  game.firstSpawned = true;
+  if (first && game.cursor.lineId < 0) {
+    game.cursor = { lineId: line.id, idx: line.glitchIdx[0] ?? 0 };
+  }
+}
+
+function fixToken(game, line, idx) {
+  const tok = line.tokens[idx];
+  tok.fixed = true;
+  const r = applyFix(game, game.runMs, line.spawnedRunMs);
+  game.events.push({ type: 'fix', lane: line.lane, idx, y: line.y, gained: r.gained, mult: r.mult });
+  if (remainingGlitches(line) === 0) {
+    line.dead = true;
+    game.events.push({ type: 'clear', lane: line.lane, idx, y: line.y });
+  }
+  game.pausedFirst = false;
+  return { result: 'fix', gained: r.gained, mult: r.mult };
+}
+
+function crash(game) {
+  setState(game, 'crash');
+  game.events.push({ type: 'crash' });
+}
+
+export function selectToken(game, lineId, idx) {
+  if (game.state !== 'play') return { result: 'ignored' };
+  const line = game.lines.find((l) => l.id === lineId);
+  if (!line || line.dead) return { result: 'ignored' };
+  const tok = line.tokens[idx];
+  if (!tok || tok.fixed) return { result: 'ignored' };
+  if (tok.kind === 'golden') {
+    tok.fixed = true;
+    const remaining = remainingGlitches(line);
+    game.fixes += remaining;
+    for (const t of line.tokens) if (t.kind === 'glitch') t.fixed = true;
+    const r = applyGolden(game);
+    line.dead = true;
+    game.pausedFirst = false;
+    game.events.push({ type: 'golden', lane: line.lane, idx, y: line.y, gained: r.gained });
+    return { result: 'golden', gained: r.gained };
+  }
+  if (tok.kind === 'glitch') return fixToken(game, line, idx);
+  tok.flashWrongMs = 350;
+  const r = applyWrongTap(game);
+  game.events.push({ type: 'wrong', lane: line.lane, idx, y: line.y });
+  if (game.stability <= 0) crash(game);
+  return { result: 'wrong', mult: r.mult };
+}
+
+export function directLetter(game, letter) {
+  if (game.state !== 'play') return { result: 'ignored' };
+  const L = String(letter).toUpperCase();
+  const ordered = [...game.lines].filter((l) => !l.dead).sort((a, b) => b.y - a.y);
+  for (const line of ordered) {
+    const idx = line.tokens.findIndex((t) => t.kind === 'glitch' && !t.fixed && t.letter.toUpperCase() === L);
+    if (idx >= 0) return selectToken(game, line.id, idx);
+  }
+  return { result: 'ignored' };
+}
+
+export function moveCursor(game, dx, dy) {
+  const alive = game.lines.filter((l) => !l.dead);
+  if (!alive.length) return;
+  let line = alive.find((l) => l.id === game.cursor.lineId) ?? alive[0];
+  if (dy !== 0) {
+    const same = alive.filter((l) => l.lane === line.lane).sort((a, b) => a.y - b.y);
+    const i = Math.max(0, same.findIndex((l) => l.id === line.id));
+    const j = Math.min(same.length - 1, Math.max(0, i + dy));
+    line = same[j];
+    game.cursor = { lineId: line.id, idx: Math.min(game.cursor.idx, line.tokens.length - 1) };
+  }
+  if (dx !== 0) {
+    const idx = Math.min(line.tokens.length - 1, Math.max(0, game.cursor.idx + dx));
+    game.cursor = { lineId: line.id, idx };
+  } else if (game.cursor.lineId !== line.id) {
+    game.cursor = { lineId: line.id, idx: game.cursor.idx };
+  }
+}
+
+export function autopilotStep(game) {
+  if (game.state !== 'play') return null;
+  const ordered = [...game.lines].filter((l) => !l.dead).sort((a, b) => b.y - a.y);
+  for (const line of ordered) {
+    const idx = line.tokens.findIndex((t) => t.kind === 'glitch' && !t.fixed);
+    if (idx >= 0) return selectToken(game, line.id, idx);
+  }
+  return null;
+}
+
+function shipLine(game, line) {
+  const remaining = remainingGlitches(line);
+  for (let i = 0; i < remaining; i++) {
+    const r = applyShipped(game);
+    game.events.push({ type: 'ship', lane: line.lane, y: line.y });
+    if (r.crashed) { crash(game); break; }
+  }
+  line.dead = true;
+}
+
+export function update(game, dtMs, { speedScale = 1, autopilot = false } = {}) {
+  if (dtMs <= 0) return game;
+  game.stateMs += dtMs;
+
+  switch (game.state) {
+    case 'attract':
+      game.attractMs += dtMs;
+      break;
+    case 'countdown':
+      if (game.stateMs >= COUNTDOWN_MS) setState(game, 'play');
+      break;
+    case 'play': {
+      game.runMs += dtMs;
+      const tSec = game.runMs / 1000;
+      const phase = phaseAt(tSec);
+      if (phase.name !== game.lastPhase) {
+        game.events.push({ type: 'phase', phase: phase.name, label: phase.label });
+        game.lastPhase = phase.name;
+      }
+      for (let lane = 0; lane < phase.lanes; lane++) {
+        if (game.runMs >= game.nextSpawn[lane]) {
+          spawnLine(game, lane, phase);
+          game.nextSpawn[lane] = game.runMs + phase.spawnInterval;
+        }
+      }
+      const paused = game.pausedFirst && game.lines.length >= 1;
+      if (paused && game.lines[0]) game.lines[0].y = 300; // tutorial line rests mid-field
+      for (const line of game.lines) {
+        if (line.dead) continue;
+        if (!paused) line.y += (phase.speed * speedScale * dtMs) / 1000;
+        for (const t of line.tokens) {
+          if (t.flashWrongMs > 0) t.flashWrongMs = Math.max(0, t.flashWrongMs - dtMs);
+        }
+        if (line.y >= SHIP_Y) shipLine(game, line);
+        if (game.state !== 'play') break;
+      }
+      game.lines = game.lines.filter((l) => !l.dead);
+      if (autopilot && game.state === 'play') {
+        game._autoAcc += dtMs;
+        if (game._autoAcc >= 120) { game._autoAcc = 0; autopilotStep(game); }
+      }
+      if (game.state === 'play' && game.runMs >= RUN_MS) setState(game, 'finished');
+      break;
+    }
+    case 'crash':
+      if (game.stateMs >= CRASH_MS) setState(game, 'finished');
+      break;
+    case 'finished':
+      if (game.stateMs >= FINISHED_MS) setState(game, 'tagpick');
+      break;
+    case 'tagpick':
+      if (game.stateMs >= TAGPICK_MS) setState(game, 'leaderboard');
+      break;
+    case 'leaderboard':
+      if (game.stateMs >= LEADERBOARD_MS) toAttract(game);
+      break;
+    default:
+      break;
+  }
+  return game;
+}
