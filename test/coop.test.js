@@ -41,6 +41,8 @@ test('co-op activates both lanes and keeps player cursors and letter input on th
   core.update(game, 1);
   assert.equal(game.opts.mode, 'coop');
   assert.deepEqual(game.lines.map((line) => line.lane), [0, 1]);
+  assert.equal(game.lines[0].y, 300);
+  assert.equal(game.lines[1].y, 300);
   for (let player = 0; player < 2; player++) {
     const line = game.lines.find((l) => l.lane === player);
     assert.equal(game.cursors[player].lineId, line.id);
@@ -123,6 +125,7 @@ test('missed tangled window resets the half and costs stability without crashing
   core.update(game, 1201, { speedScale: 0 });
   assert.equal(line.tokens[left].fixed, false);
   assert.equal(line.cleared, false);
+  assert.ok(game.events.some((event) => event.type === 'tangled-miss' && event.lineId === line.id));
   assert.equal(game.state, 'play');
   assert.ok(game.stability > 0 && game.stability < 1);
   game.stability = 100;

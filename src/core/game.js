@@ -164,6 +164,7 @@ function expireTangled(game, line) {
   for (const idx of line.glitchIdx) line.tokens[idx].fixed = false;
   line.tangledFirstAt = null;
   if (game.stability > 0) game.stability = Math.max(Number.EPSILON, game.stability - TANGLED_STABILITY_COST);
+  game.events.push({ type: 'tangled-miss', lineId: line.id });
 }
 
 function fixTangled(game, line, idx) {
@@ -366,6 +367,10 @@ export function update(game, dtMs, { speedScale = 1, autopilot = false, bot = nu
       }
       const paused = game.pausedFirst && game.lines.length >= 1;
       if (paused && game.lines[0]) game.lines[0].y = 300; // tutorial line rests mid-field
+      if (paused && game.opts.mode === 'coop') {
+        const secondLane = game.lines.find((line) => line.lane === 1 && !line.dead && !line.cleared);
+        if (secondLane) secondLane.y = 300;
+      }
       for (const line of game.lines) {
         if (line.dead) continue;
         const speed = paused ? 0 : phase.speed * speedScale / 1000;
