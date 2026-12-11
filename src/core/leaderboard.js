@@ -3,37 +3,51 @@ export const PRESET_TAGS = ['SKY', 'ACE', 'NOVA', 'BYTE', 'ECHO', 'FLUX', 'JET',
 export const BOARD_KEY = 'mergerush.board.v1';
 export const MAX_ENTRIES = 10;
 
-export function addEntry(board, entry) {
-  const next = [...(board ?? []), entry]
+function modeOf(entry) {
+  return entry.mode ?? 'solo';
+}
+
+function topEntries(board) {
+  const counts = new Map();
+  return board
     .filter((e) => e && PRESET_TAGS.includes(e.tag) && Number.isFinite(e.score))
     .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_ENTRIES);
-  return next;
+    .filter((e) => {
+      const mode = modeOf(e);
+      const count = counts.get(mode) ?? 0;
+      counts.set(mode, count + 1);
+      return count < MAX_ENTRIES;
+    });
+}
+
+export function addEntry(board, entry) {
+  return topEntries([...(board ?? []), entry]);
 }
 
 export function parseBoard(raw) {
   try {
     const v = JSON.parse(raw);
     if (!Array.isArray(v)) return [];
-    return v
-      .filter((e) => e && PRESET_TAGS.includes(e.tag) && Number.isFinite(e.score))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, MAX_ENTRIES);
+    return topEntries(v);
   } catch {
     return [];
   }
 }
 
 export function serializeBoard(board) {
-  return JSON.stringify(board ?? []);
+  const entries = board ?? [];
+  return JSON.stringify(Array.isArray(entries)
+    ? entries.map((e) => e && typeof e === 'object' && !Array.isArray(e) && e.mode == null ? { ...e, mode: 'solo' } : e)
+    : entries);
 }
 
 // Daily #1: entries carry a day stamp (yyyy-mm-dd, local). The attract
-// screen shows today's best, falling back to the all-time #1.
-export function dailyTop(board, todayStamp) {
+// screen shows today's best, falling back to the all-time #1 for that mode.
+export function dailyTop(board, todayStamp, mode = 'solo') {
   if (!board?.length) return null;
-  const todays = board.filter((e) => e.day === todayStamp);
-  return (todays[0] ?? board[0]);
+  const modeEntries = board.filter((e) => modeOf(e) === mode);
+  const todays = modeEntries.filter((e) => e.day === todayStamp);
+  return (todays[0] ?? modeEntries[0] ?? null);
 }
 
 export function dayStamp(date = new Date()) {
