@@ -5,7 +5,24 @@ import { tokenRect, tagCellRect, LW, LH } from './render.js';
 import { PRESET_TAGS } from './core/leaderboard.js';
 
 export function lanesFor(game) {
-  return phaseAt(game.runMs / 1000).lanes;
+  return game.opts?.mode === 'coop' ? 2 : phaseAt(game.runMs / 1000).lanes;
+}
+
+// Co-op keyboard controls return the zero-based player and an action, or null.
+export function keyToPlayerAction(key) {
+  switch (key) {
+    case 'a': case 'A': return { player: 0, action: 'move', dx: -1, dy: 0 };
+    case 'd': case 'D': return { player: 0, action: 'move', dx: 1, dy: 0 };
+    case 'w': case 'W': return { player: 0, action: 'move', dx: 0, dy: -1 };
+    case 's': case 'S': return { player: 0, action: 'move', dx: 0, dy: 1 };
+    case ' ': return { player: 0, action: 'select' };
+    case 'ArrowLeft': return { player: 1, action: 'move', dx: -1, dy: 0 };
+    case 'ArrowRight': return { player: 1, action: 'move', dx: 1, dy: 0 };
+    case 'ArrowUp': return { player: 1, action: 'move', dx: 0, dy: -1 };
+    case 'ArrowDown': return { player: 1, action: 'move', dx: 0, dy: 1 };
+    case 'Enter': case 'NumpadEnter': case '/': return { player: 1, action: 'select' };
+    default: return null;
+  }
 }
 
 export function toLogical(canvas, clientX, clientY) {
@@ -33,12 +50,16 @@ const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 
 export function hitToken(game, lx, ly) {
   const lanes = lanesFor(game);
+  const coop = game.opts?.mode === 'coop';
   let best = null;
   for (const line of game.lines) {
     if (line.dead || line.cleared) continue;
     line.tokens.forEach((tok, idx) => {
-      const r = tok._rect ?? tokenRect(line, idx, lanes);
-      if (inside(r, lx, ly)) best = { lineId: line.id, idx };
+      const r = tok._rect ?? tokenRect(line, idx, coop && line.tangled ? 1 : lanes);
+      if (inside(r, lx, ly)) {
+        best = { lineId: line.id, idx };
+        if (coop) best.player = line.tangled ? (idx < line.splitIndex ? 0 : 1) : line.lane;
+      }
     });
   }
   return best;
