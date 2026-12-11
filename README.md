@@ -4,6 +4,8 @@ A 90-second booth mini game for the Cloud9 x JetBrains hackathon (Category 3: Ev
 
 **Play in the browser:** https://blog.wray7.top/merge-rush/ (keyboard, mouse, touch or gamepad; press 2 on the title screen for co-op)
 
+**Demo video (2:16):** https://youtu.be/evxwJXnL2y8
+
 Two players race a runaway build timer, spotting pattern-breaking glitches in a fake code editor at esports speed. It looks like debugging, but non-programmers only see spot-the-difference shape hunting with a combo meter.
 
 ## Run it
