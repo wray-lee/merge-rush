@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, startRun, update, selectToken, COOP_LINE_HEIGHT, COOP_LINE_GAP } from '../src/core/game.js';
 import { PHASES } from '../src/core/schedule.js';
-import { draw, tokenRect, laneRect, fieldToScreenY, attractZoneRect, popup, clearTransientFx, COOP_FIELD_TOP } from '../src/render.js';
+import { draw, tokenRect, laneRect, fieldToScreenY, attractZoneRect, popup, clearTransientFx, COOP_FIELD_TOP, LH } from '../src/render.js';
 
 function recordingContext() {
   const texts = [], strokes = [], strokeRects = [], fillRects = [];
@@ -15,7 +15,7 @@ function recordingContext() {
     beginPath() { path = []; },
     rect(x, y, w, h) { path.push({ x, y, w, h }); },
     clip() { clip = path.slice(); clips.push(clip); },
-    fillText(value, x, y) { texts.push({ value, x, y, color: this.fillStyle, clip }); },
+    fillText(value, x, y) { texts.push({ value, x, y, color: this.fillStyle, font: this.font, clip }); },
     stroke() { strokes.push(this.strokeStyle); },
     strokeRect(x, y, w, h) { strokeRects.push({ x, y, w, h, color: this.strokeStyle }); },
     fillRect(x, y, w, h) { fillRects.push({ x, y, w, h, color: this.fillStyle }); },
@@ -142,6 +142,41 @@ test('co-op shows both players and their cursors from the start', () => {
   assert.ok(strokes.includes('#6ec1ff'));
   assert.ok(strokes.includes('#7df0c8'));
   assert.ok(texts.some((t) => t.value === '2P CO-OP'));
+});
+
+test('play tokens and text meet minimum booth sizes in solo and co-op', () => {
+  try {
+    for (const mode of ['solo', 'coop']) {
+      const game = createGame(12, { mode });
+      startRun(game); game.state = 'play'; update(game, 16); game.pausedFirst = false;
+      game.lines.forEach((line) => { line.y = 300; });
+      game.lines[0].tokens[0] = { kind: 'golden', shape: 'diamond', letter: '*' };
+      const recorded = [];
+      const render = (ui = {}) => {
+        const c = recordingContext(); draw(c.ctx, game, ui, 0); recorded.push(...c.texts);
+        for (const line of game.lines) for (const tok of line.tokens) {
+          assert.ok(tok._rect.h * 1080 / LH >= 56, `${mode} token: ${tok._rect.h * 1080 / LH}px`);
+        }
+      };
+      render();
+      game.lines[0].cleared = true; render(); game.lines[0].cleared = false;
+      if (mode === 'coop') {
+        const line = game.lines[0]; line.tangled = true; line.splitIndex = 2; line.tangledFirstAt = 0;
+        game.runMs = 100; render({ tangledFlash: { lineId: line.id, untilRunMs: 200 } });
+        line.tangled = false;
+      }
+      game.pausedFirst = true; render(); game.pausedFirst = false;
+      game.runMs = 85000; render(); game.demo = true; render(); game.demo = false;
+      game.state = 'countdown'; render(); game.state = 'crash'; render(); game.state = 'play';
+      popup(640, 300, 'NOTICE'); render(); clearTransientFx();
+      assert.ok(recorded.some((t) => t.value === 'REFACTOR'));
+      if (mode === 'coop') assert.ok(recorded.some((t) => t.value === 'P1'));
+      const small = recorded.filter((t) => Number(t.font.match(/(\d+)px/)[1]) < 15);
+      assert.deepEqual(small.map((t) => `${t.value}: ${t.font}`), [], mode);
+    }
+  } finally {
+    clearTransientFx();
+  }
 });
 
 test('co-op clips scrolling lines below the headers, then draws headers and HUD unclipped', () => {

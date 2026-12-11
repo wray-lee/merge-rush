@@ -163,7 +163,7 @@ function playerCursor(ctx, r, player) {
   ctx.beginPath(); ctx.roundRect(r.x - 5, r.y - 5, r.w + 10, r.h + 10, 12); ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = '#0e1626'; ctx.fillRect(r.x + 3, r.y - 15, 35, 18);
-  text(ctx, `P${player + 1}`, r.x + 20, r.y - 6, 14, color, 'center');
+  text(ctx, `P${player + 1}`, r.x + 20, r.y - 6, 15, color, 'center');
   ctx.restore();
 }
 
