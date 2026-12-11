@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "MERGE RUSH: Glitch Hunt - 90-second booth mini game (solo M0). Vanilla JS + Canvas 2D, no dependencies.",
+  "description": "MERGE RUSH: Glitch Hunt - 90-second solo and co-op booth mini game. Vanilla JS + Canvas 2D, no dependencies.",
   "scripts": {
     "test": "node --test",
     "serve": "node scripts/serve.mjs"
