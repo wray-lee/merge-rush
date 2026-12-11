@@ -43,3 +43,22 @@ test('demo banner does not overlap the combo and streak HUD', () => {
   assert.ok(human.texts.some((t) => t.value === 'x5 COMBO'));
   assert.ok(human.texts.some((t) => t.value === 'STREAK 20'));
 });
+
+test('leaderboard columns separate rank and tag headers in both views', () => {
+  const game = createGame(1);
+  const ui = { board: [{ tag: 'ABC', score: 12345 }], savedIdx: -1, muted: false };
+  for (const state of ['leaderboard', 'attract']) {
+    game.state = state;
+    game.attractMs = 13000;
+    const { ctx, texts } = recordingContext();
+    draw(ctx, game, ui, 16);
+    const rank = texts.find((t) => t.value === 'RANK');
+    const tag = texts.find((t) => t.value === 'TAG');
+    const score = texts.find((t) => t.value === 'SCORE');
+    assert.ok(tag.x - rank.x >= 90, state);
+    assert.ok(score.x > tag.x + 90, state);
+    assert.equal(texts.find((t) => t.value === '1.').x, rank.x);
+    assert.equal(texts.find((t) => t.value === 'ABC').x, tag.x);
+    assert.equal(texts.find((t) => t.value === '12345').x, score.x);
+  }
+});

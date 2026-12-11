@@ -143,13 +143,13 @@ function drawBoard(ctx, board, highlightIdx = -1, compact = false) {
   if (!board.length) { text(ctx, 'No scores yet. Be the first.', LW / 2, LH / 2, 26, COL.dim, 'center'); return; }
   const rowH = compact ? 34 : 44, y0 = compact ? 250 : 214;
   text(ctx, 'RANK', LW / 2 - 220, y0 - 34, 20, COL.sky, 'left');
-  text(ctx, 'TAG', LW / 2 - 160, y0 - 34, 20, COL.sky, 'left');
+  text(ctx, 'TAG', LW / 2 - 120, y0 - 34, 20, COL.sky, 'left');
   text(ctx, 'SCORE', LW / 2 + 220, y0 - 34, 20, COL.sky, 'right');
   board.slice(0, 10).forEach((e, i) => {
     const y = y0 + i * rowH, hot = i === highlightIdx;
     if (hot) { ctx.fillStyle = '#274b73'; ctx.fillRect(LW / 2 - 240, y - rowH / 2 + 4, 480, rowH - 6); }
     text(ctx, `${i + 1}.`, LW / 2 - 220, y, 21, hot ? COL.yellow : COL.white);
-    text(ctx, e.tag, LW / 2 - 160, y, 21, hot ? COL.yellow : COL.sky);
+    text(ctx, e.tag, LW / 2 - 120, y, 21, hot ? COL.yellow : COL.sky);
     text(ctx, String(e.score), LW / 2 + 220, y, 21, hot ? COL.yellow : COL.white, 'right');
   });
 }
