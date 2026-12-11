@@ -137,10 +137,10 @@ function idleStep(dtMs) {
   if (game.state === 'leaderboard' && ui.saved === false && savedThisRun === false) saveScore(false);
 }
 
-// ---- Esc-hold-to-reset-board on title
+// ---- Esc-hold-to-reset-board on title or demo
 let escSince = 0;
 function escStep() {
-  if (escHeld && game.state === 'attract' && !game.demo) {
+  if (escHeld && (game.state === 'attract' || game.demo)) {
     if (!escSince) escSince = performance.now();
     if (performance.now() - escSince >= 3000) {
       ui.confirmReset = true; escHeld = false; escSince = 0;
@@ -150,7 +150,6 @@ function escStep() {
 
 // ---- audio toggle + fullscreen
 btnMute.addEventListener('click', () => {
-  if (game.demo) onAnyInput();
   unlockAudio();
   ui.muted = !ui.muted; setMuted(ui.muted);
   btnMute.textContent = ui.muted ? 'Sound: Off' : 'Sound: On';
@@ -158,7 +157,6 @@ btnMute.addEventListener('click', () => {
   if (!ui.muted) sfx.ui();
 });
 btnFs.addEventListener('click', () => {
-  if (game.demo) onAnyInput();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen?.().catch(() => {});
 });
@@ -199,9 +197,9 @@ let escHeld = false;
 addEventListener('keydown', (e) => {
   unlockAudio(); touchIdle();
   const k = e.key;
-  if (game.demo && onAnyInput()) { e.preventDefault(); return; }
   if (k === 'Escape') { escHeld = true; if (ui.confirmReset) ui.confirmReset = false; return; }
   if (k === 'm' || k === 'M') { btnMute.click(); return; }
+  if (game.demo && onAnyInput()) { e.preventDefault(); return; }
   if (ui.confirmReset) {
     if (k === 'Enter' || k === ' ') { clearBoard(); board = []; ui.board = board; refreshDaily(); ui.confirmReset = false; }
     return;
