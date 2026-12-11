@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BOARD_KEY } from '../src/core/leaderboard.js';
 import { createBot } from '../src/core/bot.js';
 import { createGame, startRun, update } from '../src/core/game.js';
+import { STABILITY_SHIP_COST } from '../src/core/scoring.js';
 
 let instance = 0;
 
@@ -132,4 +133,14 @@ test('bot URL starts and plays a normal-speed run without idle abort', async () 
 
 test('invalid bot URL leaves the normal demo behavior intact', async () => {
   await demoShell('?seed=1&bot=invalid');
+});
+
+test('shipped bug popup shows the actual stability cost', async () => {
+  const shell = await demoShell('?seed=1&bot=0', false);
+  let shown = false;
+  for (let i = 0; i < 300 && !shown; i++) {
+    shell.frame();
+    shown = shell.texts.includes(`BUG SHIPPED -${STABILITY_SHIP_COST}%`);
+  }
+  assert.ok(shown);
 });

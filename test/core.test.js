@@ -101,7 +101,7 @@ test('fix scoring, wrong tap and shipped-bug maths', () => {
 
   applyWrongTap(s);
   assert.equal(s.streak, 0);
-  assert.equal(s.stability, 97);
+  assert.equal(s.stability, 98.5);
 
   const before = s.stability;
   const out = applyShipped(s);
@@ -109,7 +109,7 @@ test('fix scoring, wrong tap and shipped-bug maths', () => {
   assert.equal(out.crashed, false);
 
   const s2 = blankState();
-  s2.stability = 8;
+  s2.stability = STABILITY_SHIP_COST;
   assert.equal(applyShipped(s2).crashed, true);
   assert.equal(s2.stability, 0);
 
@@ -203,19 +203,21 @@ test('spawn schedule matches the phases', () => {
   assert.equal(maxLanesSeen, 1);
 });
 
-test('a shipped bug costs 8% stability and crash ends the run early', () => {
+test('a shipped bug costs stability and crash ends the run early', () => {
   const g = createGame(2024);
   startRun(g);
-  // fast-forward: never fix anything, let lines ship
+  while (!g.lines.length) update(g, 100);
+  selectToken(g, g.lines[0].id, g.lines[0].glitchIdx[0]);
+  // After the tutorial, let every subsequent glitch ship.
   let guard = 0;
-  while (guard++ < 20000) {
-    update(g, 16);
+  while (guard++ < 1000) {
+    update(g, 100);
     if (g.state === 'finished' || g.state === 'crash') break;
   }
-  assert.ok(g.shipped > 0 || g.state === 'finished' || g.state === 'crash');
-  if (g.shipped > 0) {
-    assert.ok(g.stability <= 100 - 8, `stability ${g.stability}`);
-  }
+  assert.ok(g.shipped > 0);
+  assert.equal(g.state, 'crash');
+  assert.equal(g.stability, 0);
+  assert.ok(g.runMs < 90000);
 });
 
 test('direct letter hit fixes the matching glitch only', () => {

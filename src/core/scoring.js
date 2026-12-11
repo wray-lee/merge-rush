@@ -2,8 +2,8 @@
 export const POINTS_FIX = 100;
 export const POINTS_GOLDEN = 500;
 export const STABILITY_MAX = 100;
-export const STABILITY_SHIP_COST = 8;
-export const STABILITY_WRONG_TAP = 3;
+export const STABILITY_SHIP_COST = 2;
+export const STABILITY_WRONG_TAP = 1.5;
 
 export function comboMultiplier(streak) {
   if (streak >= 20) return 5;

@@ -21,7 +21,7 @@ Vanilla JS + Canvas 2D. ES modules only.
 
 - Code lines scroll down toward the **SHIP IT** gate. Each line is a short repeating pattern of shape tokens with a letter label.
 - Exactly one token per line is corrupted (wrong shape, red squiggle, jitter). Tap it — or move the cursor with arrows/WASD and press Space/Enter, or press the token's letter directly — before it ships.
-- A shipped bug costs 8% build stability; hitting 0 crashes the run. Wrong taps break your combo and cost stability.
+- A shipped bug costs 2% build stability; hitting 0 crashes the run. Wrong taps break your combo and cost 1.5% stability.
 - Combo multiplier rises every 5 clean fixes (x1 → x5). Golden **REFACTOR** tokens clear their whole line for 500 points.
 - 90-second run: warm-up (1 lane, tutorial first line) → escalation (2 lanes, decoys) → release crunch (faster, double glitches, golden tokens) → final rush.
 

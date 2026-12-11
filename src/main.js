@@ -6,6 +6,7 @@ import {
   moveCursor, stats, panicSkip, COUNTDOWN_MS,
 } from './core/game.js';
 import { createBot } from './core/bot.js';
+import { STABILITY_SHIP_COST } from './core/scoring.js';
 import { addEntry, dailyTop, dayStamp, PRESET_TAGS } from './core/leaderboard.js';
 import { draw, burst, popup, shake, particleCount, clearTransientFx, LW, LH } from './render.js';
 import { toLogical, hitToken, hitTag } from './input.js';
@@ -294,7 +295,7 @@ function drainEvents() {
       sfx.golden(); popup(LW / 2, Math.max(140, y - 60), `REFACTOR +500`, '#ffd94d', true);
       burst(LW / 2, y, '#ffd94d', 18, 220); shake(180);
     } else if (ev.type === 'wrong') { sfx.wrong(); shake(160); popup(LW / 2, Math.max(120, y - 40), 'WRONG', '#ff5a5a'); }
-    else if (ev.type === 'ship') { sfx.ship(); shake(220); popup(LW / 2, LH - 110, 'BUG SHIPPED -8%', '#ffd94d', true); }
+    else if (ev.type === 'ship') { sfx.ship(); shake(220); popup(LW / 2, LH - 110, `BUG SHIPPED -${STABILITY_SHIP_COST}%`, '#ffd94d', true); }
     else if (ev.type === 'crash') { sfx.crash(); shake(500); }
     else if (ev.type === 'phase') { popup(LW / 2, 200, ev.label, ev.phase === 'finalrush' ? '#ffd94d' : '#6ec1ff', true); if (ev.phase === 'finalrush') sfx.count(true); }
     void lanesNow;
