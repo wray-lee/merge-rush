@@ -49,8 +49,16 @@ Vanilla JS + Canvas 2D. ES modules only.
 ## Layout
 
 ```
-index.html
-style.css
+.github/workflows/test.yml  Node test workflow
+.gitignore
+.junie/AGENTS.md           project guidelines
+LICENSE
+README.md
+index.html                 game page
+package.json               npm scripts and metadata
+style.css                  page styling
+scripts/
+  serve.mjs        local static server
 src/
   main.js          booth shell: loop, input wiring, storage, idle timers
   render.js        Canvas 2D drawing, HUD, screens (code-drawn vector art only)
@@ -66,7 +74,17 @@ src/
     game.js        state machine + run simulation, one resetRun()
     leaderboard.js pure board helpers (preset tags, top-10, daily top)
 test/
-  core.test.js     node --test unit tests
+  balance.test.js          solo and co-op bot balance targets
+  bot.test.js              solo skill bot
+  coop-bot.test.js         co-op bot decisions
+  coop.test.js             co-op game rules
+  core.test.js             core game rules
+  input-coop.test.js       co-op input mapping
+  leaderboard-coop.test.js leaderboard modes and persistence
+  main.test.js             browser shell and demo behaviour
+  render.test.js           rendering smoke tests
+  serve.test.js            local server path safety and content types
+  subpath.test.js          sub-path-safe browser URLs
 ```
 
 State machine: `attract → countdown → play → finished|crash → tagpick → leaderboard → attract`. One `resetRun()` reinitialises a run from the seed on run end, abort and mode select, so every player starts from an identical game.
@@ -74,10 +92,10 @@ State machine: `attract → countdown → play → finished|crash → tagpick �
 ## Tests
 
 ```sh
-npm test   # node --test over src/core
+npm test   # node --test
 ```
 
-Covers: exactly-one-glitch (or two on double-glitch lines), decoys never breaking the pattern, combo/stability/shipped-bug maths, `resetRun()` idempotence under a fixed seed, and the spawn schedule vs phases.
+Covers core rules (patterns, scoring, stability, reset and scheduling), deterministic bot behaviour and solo/co-op balance targets, co-op rules and input mapping, render smoke tests, browser shell behaviour, and solo/co-op leaderboard modes. It also checks sub-path-safe URLs and the local server's path handling and content types.
 
 ## Status
 
