@@ -116,7 +116,7 @@ function drawToken(ctx, tok, r, now, isCursor, cleared) {
   if (tok.kind !== 'golden') drawShape(ctx, tok.shape, cx, y + 24, 11, hit ? COL.red : tok.color, !hit);
   if (tok.kind === 'golden') {
     drawShape(ctx, 'diamond', cx, y + 24, 13, COL.yellow, true);
-    ctx.fillStyle = COL.yellow; ctx.font = 'bold 17px ui-monospace, monospace';
+    ctx.fillStyle = COL.bg; ctx.font = 'bold 17px ui-monospace, monospace';
     ctx.textAlign = 'center'; ctx.fillText('★', cx, y + 30);
   }
   ctx.fillStyle = tok.fixed ? COL.green : '#eaf4ff';
@@ -220,9 +220,14 @@ export function draw(ctx, game, ui, dtMs) {
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i]; p.life -= dtMs; p.y -= dtMs * 0.045;
     if (p.life <= 0) { pops.splice(i, 1); continue; }
-    ctx.globalAlpha = Math.min(1, p.life / 350);
     const size = p.big ? 40 : 24;
-    text(ctx, p.text, p.x, playing ? Math.max(p.y, popupTop + size / 2) : p.y, size, p.color, 'center');
+    const y = playing ? Math.max(p.y, popupTop + size / 2) : p.y;
+    ctx.save();
+    ctx.font = `bold ${size}px system-ui, Segoe UI, Arial, sans-serif`;
+    const width = (ctx.measureText(p.text)?.width ?? p.text.length * size * 0.6) + 16;
+    ctx.fillStyle = COL.bg; ctx.fillRect(p.x - width / 2, y - size / 2 - 2, width, size + 4);
+    text(ctx, p.text, p.x, y, size, p.color, 'center');
+    ctx.restore();
   }
   if (playing) ctx.restore();
   ctx.globalAlpha = 1;
@@ -291,7 +296,7 @@ function drawPlay(ctx, game, ui, now) {
       ctx.strokeStyle = missed ? COL.red : COL.sky; ctx.lineWidth = missed ? 5 : 2;
       ctx.strokeRect(14, y, LW - 28, 96);
       const countdown = line.tangledFirstAt == null || line.cleared ? '' : ` · ${(Math.max(0, TANGLED_WINDOW_MS - (game.runMs - line.tangledFirstAt)) / 1000).toFixed(1)}s`;
-      text(ctx, `MERGE CONFLICT · ${missed ? '✕ MISSED WINDOW' : 'BOTH PLAYERS'}${countdown}`, LW / 2, y + 77, 16, missed ? COL.red : COL.white, 'center');
+      text(ctx, `MERGE CONFLICT · ${missed ? '✕ MISSED WINDOW' : 'BOTH PLAYERS'}${countdown}`, LW / 2, y + 77, 16, COL.white, 'center');
       text(ctx, 'P1', 42, y + 77, 16, COL.white);
       text(ctx, 'P2', LW - 42, y + 77, 16, COL.white, 'right');
       if (line.tangledFirstAt != null && !line.cleared) {
