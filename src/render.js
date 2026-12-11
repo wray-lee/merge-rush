@@ -6,6 +6,7 @@
 import { SHIP_Y, FIELD_H } from './core/schedule.js';
 import { PRESET_TAGS } from './core/leaderboard.js';
 import { comboMultiplier } from './core/scoring.js';
+import { TANGLED_WINDOW_MS } from './core/game.js';
 
 export const LW = 1280, LH = 720;
 const COL = {
@@ -41,14 +42,24 @@ export function laneRect(lane, lanes) {
   return { x: lane * w + 14, y: 92, w: w - 28, h: LH - 92 - 84 };
 }
 export function tokenRect(line, idx, lanes) {
-  const lr = laneRect(line.lane, lanes);
-  const n = line.tokens.length;
+  let lane = line.lane, n = line.tokens.length, tokenIdx = idx;
+  if (line.tangled) {
+    const right = idx >= line.splitIndex;
+    const start = right ? line.splitIndex : 0;
+    const end = right ? line.tokens.length : line.splitIndex;
+    lane = right ? 1 : 0; lanes = 2; n = end - start; tokenIdx = idx - start;
+  }
+  const lr = laneRect(lane, lanes);
   const gap = 10;
   const tw = Math.min(92, (lr.w - gap * (n - 1)) / n);
   const th = 64;
   const total = tw * n + gap * (n - 1);
   const x0 = lr.x + (lr.w - total) / 2;
-  return { x: x0 + idx * (tw + gap), y: fieldToScreenY(line.y), w: tw, h: th };
+  return { x: x0 + tokenIdx * (tw + gap), y: fieldToScreenY(line.y), w: tw, h: th };
+}
+
+export function attractZoneRect(mode) {
+  return mode === 'coop' ? { x: 670, y: 614, w: 420, h: 58 } : { x: 190, y: 614, w: 420, h: 58 };
 }
 
 function drawShape(ctx, shape, cx, cy, s, color, filled) {
@@ -139,6 +150,22 @@ function text(ctx, str, x, y, size, color, align = 'left', weight = 'bold') {
   ctx.fillText(str, x, y); ctx.restore();
 }
 
+function modeBoard(board, mode) {
+  return (board ?? []).filter((entry) => (entry.mode ?? 'solo') === mode);
+}
+
+function playerCursor(ctx, r, player) {
+  const color = player === 0 ? COL.sky : COL.green;
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = 4;
+  ctx.setLineDash(player === 0 ? [] : [8, 4]);
+  ctx.beginPath(); ctx.roundRect(r.x - 5, r.y - 5, r.w + 10, r.h + 10, 12); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#0e1626'; ctx.fillRect(r.x + 3, r.y - 15, 35, 18);
+  text(ctx, `P${player + 1}`, r.x + 20, r.y - 6, 14, color, 'center');
+  ctx.restore();
+}
+
 function drawBoard(ctx, board, highlightIdx = -1, compact = false) {
   if (!board.length) { text(ctx, 'No scores yet. Be the first.', LW / 2, LH / 2, 26, COL.dim, 'center'); return; }
   const rowH = compact ? 34 : 44, y0 = compact ? 250 : 214;
@@ -207,7 +234,8 @@ export function draw(ctx, game, ui, dtMs) {
 function drawPlay(ctx, game, ui, now) {
   const remain = Math.max(0, 90 - game.runMs / 1000);
   const mm = String(Math.floor(remain / 60)), ss = String(Math.floor(remain % 60)).padStart(2, '0');
-  const lanes = game.runMs >= 20000 ? 2 : 1;
+  const coop = game.opts.mode === 'coop';
+  const lanes = coop || game.runMs >= 20000 ? 2 : 1;
   // HUD
   text(ctx, `SCORE ${game.score}`, 18, 66, 26, COL.white);
   if (!game.demo) {
@@ -215,6 +243,7 @@ function drawPlay(ctx, game, ui, now) {
     text(ctx, `x${mult} COMBO`, 330, 66, 24, mult > 1 ? COL.yellow : COL.dim);
     text(ctx, `STREAK ${game.streak}`, 520, 66, 20, COL.sky);
   }
+  if (coop && !game.demo) text(ctx, '2P CO-OP', 940, 66, 20, COL.green, 'right');
   text(ctx, `${mm}:${ss}`, LW - 18, 66, 30, remain <= 10 ? COL.yellow : COL.white, 'right');
   // stability bar
   const bw = 420, bx = (LW - bw) / 2, by = LH - 34;
@@ -238,18 +267,45 @@ function drawPlay(ctx, game, ui, now) {
     ctx.beginPath(); ctx.roundRect(lr.x - 6, lr.y - 6, lr.w + 12, lr.h + 12, 12); ctx.stroke();
   }
 
+  if (coop) {
+    text(ctx, 'P1 · WASD + SPACE', 28, 110, 17, COL.sky);
+    text(ctx, 'P2 · ARROWS + ENTER', LW - 28, 110, 17, COL.green, 'right');
+  }
+
   ctx.save();
   ctx.beginPath();
-  for (let l = 0; l < lanes; l++) { const lr = laneRect(l, lanes); ctx.rect(lr.x - 6, lr.y - 6, lr.w + 12, lr.h + 12); }
+  if (coop) ctx.rect(8, 86, LW - 16, LH - 92 - 84 + 12);
+  else for (let l = 0; l < lanes; l++) { const lr = laneRect(l, lanes); ctx.rect(lr.x - 6, lr.y - 6, lr.w + 12, lr.h + 12); }
   ctx.clip();
   for (const line of game.lines) {
+    if (coop && line.tangled) {
+      const y = fieldToScreenY(line.y), missed = ui.tangledFlash?.lineId === line.id && game.runMs < ui.tangledFlash.untilRunMs;
+      ctx.fillStyle = missed ? 'rgba(255,90,90,0.3)' : 'rgba(110,193,255,0.12)';
+      ctx.fillRect(14, y - 22, LW - 28, 92);
+      ctx.strokeStyle = missed ? COL.red : COL.sky; ctx.lineWidth = missed ? 5 : 2;
+      ctx.strokeRect(14, y - 22, LW - 28, 92);
+      const countdown = line.tangledFirstAt == null || line.cleared ? '' : ` · ${(Math.max(0, TANGLED_WINDOW_MS - (game.runMs - line.tangledFirstAt)) / 1000).toFixed(1)}s`;
+      text(ctx, `MERGE CONFLICT · ${missed ? '✕ MISSED WINDOW' : 'BOTH PLAYERS'}${countdown}`, LW / 2, y - 11, 16, missed ? COL.red : COL.white, 'center');
+      text(ctx, 'P1', 42, y - 11, 16, COL.white);
+      text(ctx, 'P2', LW - 42, y - 11, 16, COL.white, 'right');
+      if (line.tangledFirstAt != null && !line.cleared) {
+        const remaining = Math.max(0, Math.min(1, 1 - (game.runMs - line.tangledFirstAt) / TANGLED_WINDOW_MS));
+        ctx.fillStyle = '#0a1526'; ctx.fillRect(20, y + 64, LW - 40, 6);
+        ctx.fillStyle = COL.yellow; ctx.fillRect(20, y + 64, (LW - 40) * remaining, 6);
+      }
+    }
     line.tokens.forEach((tok, idx) => {
       const r = tokenRect(line, idx, lanes);
-      const isCur = game.cursor.lineId === line.id && game.cursor.idx === idx && !line.cleared && !ui.autopilot && !game.demo;
+      const isCur = !coop && game.cursor.lineId === line.id && game.cursor.idx === idx && !line.cleared && !ui.autopilot && !game.demo;
       drawToken(ctx, tok, r, now, isCur, line.cleared);
+      if (coop && !line.cleared && !ui.autopilot && !game.demo) {
+        game.cursors.forEach((cursor, player) => {
+          if (cursor.lineId === line.id && cursor.idx === idx) playerCursor(ctx, tok._rect, player);
+        });
+      }
     });
     if (line.cleared) {
-      const lr = laneRect(line.lane, lanes);
+      const lr = laneRect(line.tangled ? 1 : line.lane, lanes);
       text(ctx, '✓ FIXED', lr.x + lr.w - 8, fieldToScreenY(line.y) - 10, 15, COL.green, 'right');
     }
   }
@@ -267,7 +323,7 @@ function drawPlay(ctx, game, ui, now) {
     const label = left > 0 ? String(left) : 'FIX!';
     ctx.fillStyle = 'rgba(4,10,20,0.55)'; ctx.fillRect(0, 0, LW, LH);
     text(ctx, label, LW / 2, LH / 2 - 10, 110, label === 'FIX!' ? COL.yellow : COL.white, 'center');
-    text(ctx, 'Spot the token that breaks the pattern', LW / 2, LH / 2 + 80, 24, COL.sky, 'center');
+    text(ctx, coop ? 'Each player fixes their own lane' : 'Spot the token that breaks the pattern', LW / 2, LH / 2 + 80, 24, COL.sky, 'center');
   }
   if (game.state === 'crash') {
     ctx.fillStyle = 'rgba(30,4,4,0.72)'; ctx.fillRect(0, 0, LW, LH);
@@ -279,17 +335,19 @@ function drawPlay(ctx, game, ui, now) {
   }
   if (game.demo) {
     ctx.fillStyle = 'rgba(10,21,38,0.85)'; ctx.fillRect(LW / 2 - 430, 50, 860, 34);
-    text(ctx, 'ATTRACT MODE — PRESS ANY BUTTON OR TAP TO PLAY · SOLO', LW / 2, 67, 19, COL.sky, 'center');
+    text(ctx, 'ATTRACT MODE — PRESS ANY BUTTON OR TAP TO PLAY - 1P SOLO / 2P CO-OP', LW / 2, 67, 19, COL.sky, 'center');
   }
 }
 
 function drawAttract(ctx, game, ui, now) {
-  // rotating board view: 12s title, then board until demo starts at 20s
-  const showBoard = ui.board.length && (game.attractMs % 24000) >= 12000 && !game.demo;
+  // 12s title, then 4s per mode before the 20s demo.
+  const phase = game.attractMs % 20000;
+  const showBoard = phase >= 12000 && !game.demo;
   if (showBoard) {
-    text(ctx, 'TOP BUILDERS', LW / 2, 130, 44, COL.sky, 'center');
-    drawBoard(ctx, ui.board, -1, true);
-    text(ctx, 'TAP OR PRESS ANY KEY TO PLAY', LW / 2, LH - 70, 22, COL.yellow, 'center');
+    const mode = phase < 16000 || !modeBoard(ui.board, 'coop').length ? 'solo' : 'coop';
+    text(ctx, `TOP BUILDERS · ${mode === 'coop' ? 'CO-OP' : 'SOLO'}`, LW / 2, 130, 44, COL.sky, 'center');
+    drawBoard(ctx, modeBoard(ui.board, mode), -1, true);
+    drawAttractZones(ctx);
     return;
   }
   text(ctx, 'MERGE', LW / 2, 150, 92, COL.white, 'center');
@@ -297,14 +355,19 @@ function drawAttract(ctx, game, ui, now) {
   text(ctx, 'GLITCH HUNT', LW / 2, 322, 34, COL.yellow, 'center');
   text(ctx, '90 seconds. One runaway build. Spot the token that breaks the pattern.', LW / 2, 392, 23, COL.dim, 'center');
   shapeRow(ctx, now);
-  const pulse = 1 + Math.sin(now * 0.006) * 0.04;
-  ctx.save(); ctx.translate(LW / 2, 540); ctx.scale(pulse, pulse);
-  text(ctx, 'TAP OR PRESS ANY KEY TO PLAY · SOLO', 0, 0, 32, COL.yellow, 'center');
-  ctx.restore();
-  if (ui.daily) {
-    text(ctx, `TODAY'S #1 — ${ui.daily.tag} · ${ui.daily.score}`, LW / 2, 610, 24, COL.sky, 'center');
-  } else text(ctx, 'No scores today yet.', LW / 2, 610, 20, COL.dim, 'center');
-  text(ctx, 'Arrows/WASD + Space · touch · mouse · gamepad — hold Esc 3s on title to reset board', LW / 2, LH - 26, 16, COL.dim, 'center');
+  text(ctx, ui.daily ? `SOLO #1 — ${ui.daily.tag} · ${ui.daily.score}` : 'SOLO — No scores yet', LW / 2, 545, 20, COL.sky, 'center');
+  text(ctx, ui.coopDaily ? `CO-OP #1 — ${ui.coopDaily.tag} · ${ui.coopDaily.score}` : 'CO-OP — No scores yet', LW / 2, 578, 20, COL.green, 'center');
+  drawAttractZones(ctx);
+  text(ctx, 'Press 2 for co-op · any other key to play · hold Esc 3s to reset board', LW / 2, LH - 22, 16, COL.dim, 'center');
+}
+
+function drawAttractZones(ctx) {
+  for (const mode of ['solo', 'coop']) {
+    const r = attractZoneRect(mode), color = mode === 'coop' ? COL.green : COL.sky;
+    ctx.fillStyle = '#132035'; ctx.strokeStyle = color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
+    text(ctx, mode === 'coop' ? '2P CO-OP' : '1P SOLO', r.x + r.w / 2, r.y + r.h / 2, 27, color, 'center');
+  }
 }
 
 function shapeRow(ctx, now) {
@@ -341,6 +404,7 @@ export function clearTransientFx() { pops.length = 0; shakeT = 0; for (const p o
 
 function drawFinished(ctx, game, ui) {
   text(ctx, game.stability > 0 ? 'BUILD SHIPPED!' : 'RUN OVER', LW / 2, 84, 52, game.stability > 0 ? COL.green : COL.red, 'center');
+  if (game.opts.mode === 'coop') text(ctx, 'CO-OP', LW / 2, 124, 20, COL.green, 'center');
   statCard(ctx, game, ui);
   const hintY = ui.isNewBest ? LH - 24 : LH - 40;
   text(ctx, 'Press Enter / tap to pick your tag', LW / 2, hintY, 20, COL.dim, 'center');
@@ -359,8 +423,8 @@ export function particleCount() {
 }
 
 function drawTagpick(ctx, game, ui) {
-  text(ctx, 'PICK YOUR TAG', LW / 2, 92, 48, COL.sky, 'center');
-  text(ctx, `Score ${ui.stats.score} — auto-saves soon. Left/right or tap.`, LW / 2, 140, 21, COL.dim, 'center');
+  text(ctx, game.opts.mode === 'coop' ? 'PICK YOUR TEAM TAG · CO-OP' : 'PICK YOUR TAG', LW / 2, 92, 48, COL.sky, 'center');
+  text(ctx, `${game.opts.mode === 'coop' ? 'CO-OP' : 'SOLO'} BOARD · Score ${ui.stats.score} — auto-saves soon. Left/right or tap.`, LW / 2, 140, 21, COL.dim, 'center');
   PRESET_TAGS.forEach((tag, i) => {
     const r = tagCellRect(i);
     const sel = i === ui.tagIndex;
@@ -376,8 +440,11 @@ function drawTagpick(ctx, game, ui) {
 }
 
 function drawLeaderboard(ctx, game, ui) {
-  text(ctx, 'LEADERBOARD', LW / 2, 104, 50, COL.sky, 'center');
+  const mode = game.opts.mode ?? 'solo';
+  const board = modeBoard(ui.board, mode);
+  const saved = ui.board?.[ui.savedIdx];
+  text(ctx, `LEADERBOARD · ${mode === 'coop' ? 'CO-OP' : 'SOLO'}`, LW / 2, 104, 50, COL.sky, 'center');
   text(ctx, 'Top 10 · this machine · no network', LW / 2, 152, 19, COL.dim, 'center');
-  drawBoard(ctx, ui.board, ui.savedIdx);
+  drawBoard(ctx, board, saved ? board.indexOf(saved) : -1);
   text(ctx, 'Back to title in ' + Math.max(0, Math.ceil((15000 - game.stateMs) / 1000)) + 's — tap to continue now', LW / 2, LH - 34, 19, COL.dim, 'center');
 }
